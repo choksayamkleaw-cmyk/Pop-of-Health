@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f766e"><meta name="description" content="Personal Health Dashboard">
+<link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="style.css"><title>Health 2026</title>
+</head>
+<body>
+<header><div><small>PERSONAL HEALTH</small><h1>Health 2026</h1></div><button id="install" class="ghost hidden">ติดตั้ง</button></header>
+<main>
+<section id="dashboard" class="screen active">
+ <div class="hero card"><div><small id="date"></small><h2>วันนี้ทำอะไรดี?</h2><p id="plan"></p></div><div class="ring"><b id="pct">0%</b><small>วันนี้</small></div></div>
+ <div class="stats">
+  <div class="stat"><small>น้ำหนัก</small><b id="weightNow">85.0</b><span>kg</span></div>
+  <div class="stat"><small>เป้าหมาย</small><b>81–82</b><span>kg</span></div>
+  <div class="stat"><small>CPAP</small><b id="cpapNow">—</b><span>hr</span></div>
+  <div class="stat"><small>Residual AHI</small><b id="ahiNow">—</b><span>/hr</span></div>
+ </div>
+ <div class="card"><h3>☀️ วันนี้</h3><div id="checks"></div></div>
+ <div class="card"><h3>📈 แนวโน้ม</h3><canvas id="chart" height="190"></canvas><p class="note">กราฟน้ำหนักจากข้อมูลที่บันทึกในเครื่อง</p></div>
+</section>
+
+<section id="training" class="screen">
+ <div class="card"><h2>🏃 Training</h2><p id="trainingText"></p><div class="progress"><i id="fiveKbar"></i></div><p><b>เป้าหมาย:</b> เดิน 5 km วันที่ 1 พ.ย. 2569</p></div>
+ <div class="card"><h3>🏋️ Full Body — พฤหัส / อาทิตย์</h3><ol><li>Wall/Incline Push-up — 3×8–12</li><li>Chair Squat — 3×10</li><li>Dumbbell Row — 3×10–12</li><li>Dumbbell Romanian Deadlift — 3×10</li><li>Dumbbell Shoulder Press — 3×8–10</li><li>Knee Plank — 3×15–30 วินาที</li></ol><p class="note">พัก 60–90 วินาที ไม่ต้องเล่นจนหมดแรง</p></div>
+ <div class="card"><h3>🚶 บันทึกการเดิน</h3><div class="grid2"><label>ระยะทาง (km)<input id="walkKm" type="number" step=".01"></label><label>Pace (นาที/km)<input id="pace" type="text" placeholder="10:00"></label><label>Avg HR<input id="hr" type="number"></label><label>ความเหนื่อย RPE<input id="rpe" type="number" min="1" max="10"></label></div><button id="saveWalk">บันทึก</button></div>
+</section>
+
+<section id="health" class="screen">
+ <div class="card"><h2>🧪 Health Dashboard</h2><div class="metrics" id="metrics"></div></div>
+ <div class="card"><h3>⚖️ บันทึกวันนี้</h3><div class="grid2"><label>น้ำหนัก kg<input id="weight" type="number" step=".1"></label><label>รอบเอว cm<input id="waist" type="number" step=".1"></label><label>Fasting glucose<input id="glucose" type="number"></label><label>HbA1c %<input id="a1c" type="number" step=".1"></label></div><button id="saveHealth">บันทึกสุขภาพ</button></div>
+ <div class="card"><h3>🩺 สิ่งที่ต้องติดตาม</h3><div id="medical"></div></div>
+</section>
+
+<section id="sleep" class="screen">
+ <div class="card"><h2>😴 Sleep + CPAP</h2><p><b>AHI ก่อนรักษา: 34/hr</b> — ระดับ severe OSA</p><div class="grid2"><label>ชั่วโมงใช้ CPAP<input id="cpapHours" type="number" step=".1"></label><label>Residual AHI<input id="residual" type="number" step=".1"></label><label>Leak (ถ้ามี)<input id="leak" type="number" step=".1"></label><label>ชั่วโมงนอนรวม<input id="sleepHours" type="number" step=".1"></label></div><button id="saveSleep">บันทึกการนอน</button></div>
+ <div class="card"><h3>🌙 Checklist ก่อนนอน</h3><div id="sleepChecks"></div></div>
+ <div class="card"><h3>📌 เป้าหมาย</h3><ul><li>นอน 7–8 ชั่วโมง</li><li>ใช้ CPAP ตลอดช่วงนอน</li><li>ติดตาม Residual AHI และ Leak จากเครื่อง</li><li>หากยังง่วงมากหรือ AHI สูงต่อเนื่อง ให้คุยคลินิก/แพทย์ ไม่ปรับแรงดันเองแบบสุ่ม</li></ul></div>
+</section>
+
+<section id="settings" class="screen">
+ <div class="card"><h2>⚙️ ข้อมูล</h2><p>ข้อมูลเก็บในเครื่องด้วย Local Storage และไม่ส่งไปเซิร์ฟเวอร์จากแอปนี้</p><button id="export">ส่งออก JSON</button><button id="import" class="secondary">นำเข้า JSON</button><input id="file" type="file" accept="application/json" hidden><button id="wipe" class="danger">ลบข้อมูลทั้งหมด</button></div>
+ <div class="card"><h3>🎯 เป้าหมายหลัก</h3><ul><li>ลดไขมัน/รอบเอวและดูแลตับ</li><li>รักษาและเพิ่มมวลกล้าม</li><li>ปรับ TG / LDL / glucose / uric acid</li><li>เดิน 5K วันที่ 1 พ.ย. 2569</li><li>นอนและใช้ CPAP อย่างสม่ำเสมอ</li></ul></div>
+</section>
+</main>
+<nav><button data-go="dashboard">🏠<span>วันนี้</span></button><button data-go="training">🏃<span>ซ้อม</span></button><button data-go="health">🧪<span>สุขภาพ</span></button><button data-go="sleep">😴<span>นอน</span></button><button data-go="settings">⚙️<span>ตั้งค่า</span></button></nav>
+<div id="toast"></div><script src="app.js"></script>
+</body></html>
