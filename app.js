@@ -56,31 +56,13 @@ const plan = weeklyPlan[today.getDay()];
 $("plan").textContent = plan;
 $("trainingText").textContent = plan;
 
-const dailyChecks = [
-  ["foodLog", "🍽️", "บันทึกอาหารวันนี้", "เห็นภาพรวมก่อนตัดสินใจมื้อต่อไป"],
-  ["water", "💧", "ดื่มน้ำเพียงพอ", "สังเกตความกระหายระหว่างวัน"],
-  ["exercise", "🏃", "ขยับร่างกายตามแผน", "ปรับความหนักตามสภาพร่างกาย"],
-  ["breaks", "🪑", "ลุกจากโต๊ะทุก 45–60 นาที", "ขยับตัวสั้น ๆ ระหว่างวัน"],
-  ["cpap", "😴", "ใส่ CPAP ขณะนอน", "บันทึกเวลาใส่เครื่องและเวลาตื่น"],
-  ["bed", "🌙", "เตรียมเข้านอนตามเวลา", "ลดสิ่งรบกวนก่อนนอน"],
-];
-
-function renderDailyChecks() {
-  $("checks").innerHTML = dailyChecks.map(([key, icon, title, detail]) => `
-    <label class="check"><input type="checkbox" data-check="${key}" ${day[key] ? "checked" : ""}>
-    <span><b>${icon} ${title}</b><small>${detail}</small></span></label>`).join("");
-  document.querySelectorAll("[data-check]").forEach((input) => input.addEventListener("change", () => {
-    day[input.dataset.check] = input.checked; saveState(); updateScore();
-  }));
-  updateScore();
-}
-
-function updateScore() {
-  const completed = dailyChecks.filter(([key]) => day[key]).length;
-  const score = Math.round((completed / dailyChecks.length) * 100);
-  $("pct").textContent = score;
-  $("checkCount").textContent = `${completed}/${dailyChecks.length}`;
-  $("heroTitle").textContent = score === 100 ? "ดูแลตัวเองครบแล้ว เยี่ยมมาก" : score >= 60 ? "วันนี้ไปได้ดีเลย" : "มาเช็กอินสุขภาพกัน";
+function updateDailyProgress() {
+  const foodDone = Object.values(day.meals || {}).some((meal) => meal.text || meal.skipped);
+  const sleepDone = Boolean(day.cpapStart && day.wakeTime);
+  const movementDone = Boolean(day.walkKm || day.workoutCompleted);
+  const completed = [foodDone, sleepDone, movementDone].filter(Boolean).length;
+  $("progressCount").textContent = completed;
+  $("heroTitle").textContent = completed === 3 ? "บันทึกครบทั้ง 3 หมวดแล้ว" : completed ? `บันทึกแล้ว ${completed} จาก 3 หมวด` : "เริ่มบันทึกวันนี้";
 }
 
 const savedFieldIds = ["weight", "waist", "glucose", "a1c", "walkKm", "walkMinutes", "cpapStart", "wakeTime", "morningNote"];
@@ -146,7 +128,7 @@ $("sleepForm").addEventListener("submit", (event) => {
   captureFields(["cpapStart", "wakeTime", "morningNote"]);
   day.morningSymptoms = [...document.querySelectorAll("[data-symptom]:checked")].map((input) => input.dataset.symptom);
   day.cpap = Boolean(day.cpapStart);
-  saveState(); renderDailyChecks(); renderSleepSummary(); updateSummary(); toast("บันทึกการนอนแล้ว");
+  saveState(); renderSleepSummary(); updateSummary(); updateDailyProgress(); toast("บันทึกการนอนแล้ว");
 });
 
 function renderSleepSummary() {
@@ -261,7 +243,7 @@ function calculateNutrition() {
 function saveMeals() {
   mealIds.forEach((mealId) => { day.meals[mealId].text = $(`meal-${mealId}`).value.trim(); });
   day.foodLog = mealIds.some((mealId) => day.meals[mealId].text || day.meals[mealId].skipped);
-  saveState(); renderDailyChecks(); updateSummary();
+  saveState(); updateSummary(); updateDailyProgress();
 }
 
 function renderNutrition() {
@@ -283,10 +265,18 @@ function renderNutrition() {
     $(`result-${mealId}`).textContent = skipped ? "งดมื้อนี้" : result.count ? `ประมาณ ${Math.round(result.calories)} kcal · โปรตีน ${Math.round(result.protein * 10) / 10} ก.` : "";
   });
   $("unknownFoods").classList.toggle("hidden", unknown.length === 0);
-  $("unknownFoods").innerHTML = unknown.length ? `<strong>ยังคำนวณไม่ได้</strong><br>${unknown.map(escapeHtml).join(" · ")}<br><small>ลองพิมพ์หนึ่งรายการต่อบรรทัดและใส่หน่วย เช่น กรัม, มล., ฟอง, ลูก หรือแผ่น</small>` : "";
+  $("unknownFoods").innerHTML = unknown.length ? `<strong>ยังคำนวณไม่ได้</strong><br>${unknown.map(escapeHtml).join(" · ")}<br><small>เพิ่ม kcal ของอาหารนี้เองได้ แล้วกดคำนวณอีกครั้ง</small><button class="unknown-add-button" type="button">＋ เพิ่มอาหารนี้ในอาหารของฉัน</button>` : "";
+  $("unknownFoods").querySelector("button")?.addEventListener("click", () => openCustomFoodEditor(unknown[0]));
 }
 
 function escapeHtml(text) { const div = document.createElement("div"); div.textContent = text; return div.innerHTML; }
+function openCustomFoodEditor(suggestedName = "") {
+  $("customFoodPanel").open = true;
+  if (suggestedName) $("customFoodName").value = suggestedName.replace(/\d+(?:\.\d+)?\s*(กรัม|มล\.?|ฟอง|ลูก|ชิ้น|แผ่น).*$/i, "").trim();
+  $("customFoodPanel").scrollIntoView({ behavior: "smooth", block: "start" });
+  setTimeout(() => $("customFoodName").focus(), 350);
+}
+$("openCustomFood").addEventListener("click", () => openCustomFoodEditor());
 $("mealForm").addEventListener("submit", (event) => { event.preventDefault(); saveMeals(); renderNutrition(); toast("คำนวณและบันทึกอาหารแล้ว"); });
 
 [["goalCalories", "calories"], ["goalProtein", "protein"], ["goalCarbs", "carbs"], ["goalFat", "fat"], ["goalFiber", "fiber"]].forEach(([id, key]) => { $(id).value = state.nutritionGoals[key]; });
@@ -389,7 +379,7 @@ function finishSet() {
   if (coach.set < 3) coach.pending = { exercise: coach.exercise, set: coach.set + 1 };
   else if (coach.exercise < workoutExercises.length - 1) coach.pending = { exercise: coach.exercise + 1, set: 1 };
   else {
-    day.workoutCompleted = true; day.exercise = true; saveState(); renderDailyChecks();
+    day.workoutCompleted = true; day.exercise = true; saveState(); updateDailyProgress();
     $("cadencePhase").textContent = "ฝึกครบทุกท่าแล้ว เยี่ยมมาก"; $("finishSet").disabled = true; toast("บันทึก Full Body สำเร็จแล้ว"); return;
   }
   startRest();
@@ -425,7 +415,6 @@ function navigate(screenId) {
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 document.querySelectorAll("[data-go]").forEach((button) => button.addEventListener("click", () => navigate(button.dataset.go)));
-$("openQuickCheck").addEventListener("click", () => { document.querySelector("#checks input")?.focus(); document.querySelector(".card:has(#checks)")?.scrollIntoView({ behavior: "smooth", block: "start" }); });
 function toast(message) { const element = $("toast"); element.textContent = message; element.classList.add("show"); clearTimeout(toast.timer); toast.timer = setTimeout(() => element.classList.remove("show"), 1900); }
 
 $("export").addEventListener("click", () => { const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" }); const link = document.createElement("a"); link.href = URL.createObjectURL(blob); link.download = `pop-of-health-${dayKey}.json`; link.click(); URL.revokeObjectURL(link.href); });
@@ -444,4 +433,4 @@ window.addEventListener("appinstalled", () => toast("ติดตั้ง Pop o
 if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch((error) => console.warn("Service worker registration failed", error)));
 window.addEventListener("resize", drawWeightChart);
 
-renderDailyChecks(); renderSleepSummary(); renderCustomFoods(); renderNutrition(); updateSummary(); drawWeightChart();
+renderSleepSummary(); renderCustomFoods(); renderNutrition(); updateSummary(); updateDailyProgress(); drawWeightChart();

@@ -27,8 +27,8 @@
         </div>
 
         <article class="hero-card">
-          <div class="hero-copy"><p class="hero-label"><i></i> ภาพรวมวันนี้</p><h3 id="heroTitle">มาเช็กอินสุขภาพกัน</h3><p id="plan"></p><button id="openQuickCheck" class="warm-button" type="button">+ บันทึกวันนี้</button></div>
-          <div class="score-ring" aria-label="คะแนนกิจวัตรวันนี้"><strong id="pct">0</strong><small>/100</small></div>
+          <div class="hero-copy"><p class="hero-label"><i></i> ภาพรวมวันนี้</p><h3 id="heroTitle">เริ่มบันทึกวันนี้</h3><p id="plan"></p><button class="warm-button" type="button" data-go="food">+ บันทึกอาหาร</button></div>
+          <div class="score-ring" aria-label="จำนวนหมวดที่บันทึกวันนี้"><strong id="progressCount">0</strong><small>/3 หมวด</small></div>
         </article>
 
         <div class="section-heading"><div><p class="eyebrow">ข้อมูลล่าสุด</p><h3>ตัวชี้วัดสำคัญ</h3></div><button class="text-button" type="button" data-go="health">ดูทั้งหมด</button></div>
@@ -39,7 +39,6 @@
           <article class="stat blue"><span class="stat-icon">◒</span><small>เดินล่าสุด</small><b id="walkNow">—</b><span>กม.</span></article>
         </div>
 
-        <article class="card"><div class="card-heading"><div><p class="eyebrow">เช็กอินประจำวัน</p><h3>ดูแลตัวเองวันนี้</h3></div><span id="checkCount" class="pill">0/9</span></div><div id="checks" class="check-list"></div></article>
         <article class="card"><div class="card-heading"><div><p class="eyebrow">แนวโน้ม</p><h3>น้ำหนัก 14 รายการล่าสุด</h3></div><button class="text-button" type="button" data-go="health">เพิ่มข้อมูล</button></div><canvas id="chart" height="180" aria-label="กราฟแนวโน้มน้ำหนัก"></canvas><p id="chartEmpty" class="empty-note">เริ่มบันทึกน้ำหนักเพื่อดูแนวโน้ม</p></article>
       </section>
 
@@ -49,6 +48,7 @@
           <div><p class="eyebrow">พลังงานรวม</p><strong><span id="totalCalories">0</span> <small>kcal</small></strong><p id="nutritionHeadline">ยังไม่มีรายการอาหารวันนี้</p></div>
           <label class="if-toggle"><input id="ifDay" type="checkbox"><span>วันนี้ทำ IF</span></label>
         </article>
+        <button id="openCustomFood" class="add-food-button" type="button">＋ เพิ่มอาหารและ kcal ของฉัน</button>
         <article class="card"><div class="card-heading"><div><p class="eyebrow">เทียบเป้าหมายวันนี้</p><h3>สารอาหารหลัก</h3></div><span class="pill">ค่าประมาณ</span></div><div id="nutritionProgress" class="nutrition-progress"></div><div id="nutritionRemaining" class="remaining-box"></div></article>
         <form id="mealForm">
           <article class="meal-card" data-meal-card="breakfast"><div class="meal-head"><div><span>☀️</span><div><p class="eyebrow">BREAKFAST</p><h3>มื้อเช้า</h3></div></div><label class="skip-toggle"><input type="checkbox" data-skip="breakfast"> งดมื้อนี้</label></div><textarea id="meal-breakfast" rows="3" placeholder="หนึ่งรายการต่อบรรทัด เช่น&#10;ไข่ 2 ฟอง&#10;นมโอ๊ต 250 มล."></textarea><p class="meal-result" id="result-breakfast"></p></article>
@@ -75,7 +75,7 @@
         <div class="page-heading"><p class="eyebrow">HEALTH RECORD</p><h2 id="health-title">ข้อมูลสุขภาพ</h2><p>บันทึกข้อมูลตามวันที่ เพื่อดูความเปลี่ยนแปลงของตัวเอง</p></div>
         <article class="card"><div class="card-heading"><div><p class="eyebrow">บันทึกวันนี้</p><h3>ค่าที่ติดตาม</h3></div><span class="pill" id="healthDate"></span></div><form id="healthForm" class="form-grid"><label>น้ำหนัก (กก.)<input id="weight" type="number" min="0" step=".1" inputmode="decimal"></label><label>รอบเอว (ซม.)<input id="waist" type="number" min="0" step=".1" inputmode="decimal"></label><label>Fasting glucose<input id="glucose" type="number" min="0" inputmode="numeric"></label><label>HbA1c (%)<input id="a1c" type="number" min="0" step=".1" inputmode="decimal"></label><button class="primary-button full-span" type="submit">บันทึกข้อมูลสุขภาพ</button></form></article>
         <article class="card"><p class="eyebrow">ผลตรวจตั้งต้น</p><h3>ภาพรวมที่ต้องติดตาม</h3><div class="metrics" id="metrics"></div><p class="medical-note">ค่าผลตรวจและป้ายกำกับในหน้านี้เป็นบันทึกส่วนตัว ไม่ใช่การวินิจฉัย โปรดใช้ช่วงอ้างอิงจากใบตรวจและปรึกษาแพทย์ผู้ดูแล</p></article>
-        <article class="card"><div class="card-heading"><div><p class="eyebrow">นัดหมายครั้งถัดไป</p><h3>รายการคุยกับแพทย์</h3></div><span class="pill">CHECKLIST</span></div><div id="medical" class="check-list"></div></article>
+        <details class="card target-settings"><summary>รายการเตรียมคุยกับแพทย์</summary><p>เปิดดูเมื่อต้องเตรียมตัวก่อนนัดหมาย ไม่ใช่สิ่งที่ต้องทำทุกวัน</p><div id="medical" class="check-list"></div></details>
       </section>
 
       <section id="sleep" class="screen" aria-labelledby="sleep-title">
