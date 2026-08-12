@@ -240,7 +240,7 @@ function foodOptionMarkup() {
   state.recentFoodEntries = state.recentFoodEntries.filter((entry) => foodByName(entry.name));
   const recentOptions = state.recentFoodEntries.length ? `<optgroup label="เคยเพิ่มล่าสุด">${state.recentFoodEntries.map((entry, index) => `<option value="recent:${index}">${escapeHtml(entry.name)} · ${entry.amount} ${foodUnitLabels[foodByName(entry.name).unit]}</option>`).join("")}</optgroup>` : "";
   const catalog = activeFoodDatabase().map((food) => `<option value="food:${encodeURIComponent(food.name)}">${escapeHtml(food.name)} · ต่อ ${food.basis} ${foodUnitLabels[food.unit]}</option>`).join("");
-  return `<option value="">— เลือกอาหาร —</option>${recentOptions}<optgroup label="อาหารทั้งหมด">${catalog}</optgroup>`;
+  return `<option value="">— เลือกอาหาร —</option>${recentOptions}<optgroup label="อาหารทั้งหมด">${catalog}</optgroup><option value="new-food">＋ เพิ่มอาหารใหม่…</option>`;
 }
 
 function selectedFoodEntry(mealId) {
@@ -251,6 +251,7 @@ function selectedFoodEntry(mealId) {
 }
 
 function updateMealPicker(mealId) {
+  if ($(`food-${mealId}`).value === "new-food") { openCustomFoodEditor("", mealId); return; }
   const selected = selectedFoodEntry(mealId);
   const food = selected && foodByName(selected.name);
   if (!food) { $(`unit-${mealId}`).textContent = "หน่วย"; return; }
@@ -272,11 +273,22 @@ function renderMealItems(mealId) {
   container.innerHTML = meal.items.length ? meal.items.map((item, index) => {
     const food = foodByName(item.name);
     const unit = food ? foodUnitLabels[food.unit] : "หน่วย";
-    return `<div class="meal-item"><div><strong>${escapeHtml(item.name)}</strong><span>${item.amount} ${unit}</span></div><button type="button" data-remove-meal="${mealId}" data-index="${index}" aria-label="ลบ ${escapeHtml(item.name)}">×</button></div>`;
+    return `<div class="meal-item"><div><strong>${escapeHtml(item.name)}</strong><span>${item.amount} ${unit}</span></div><div class="meal-item-actions"><button class="info-food" type="button" data-info-meal="${mealId}" data-index="${index}">ดูสารอาหาร</button><button type="button" data-remove-meal="${mealId}" data-index="${index}" aria-label="ลบ ${escapeHtml(item.name)}">×</button></div></div>`;
   }).join("") : `<p class="meal-empty">ยังไม่มีรายการในมื้อนี้</p>`;
   container.querySelectorAll("[data-remove-meal]").forEach((button) => button.addEventListener("click", () => {
     meal.items.splice(Number(button.dataset.index), 1); saveMeals(); renderMealItems(mealId); renderNutrition();
   }));
+  container.querySelectorAll("[data-info-meal]").forEach((button) => button.addEventListener("click", () => showNutritionInfo(meal.items[Number(button.dataset.index)])));
+}
+
+function showNutritionInfo(item) {
+  const food = foodByName(item.name); if (!food) return;
+  const scale = Number(item.amount) / food.basis;
+  const values = food.n.map((value) => Math.round(value * scale * 10) / 10);
+  $("nutritionDialogTitle").textContent = food.name;
+  $("nutritionDialogPortion").textContent = `${item.amount} ${foodUnitLabels[food.unit]}`;
+  $("nutritionDialogGrid").innerHTML = [["พลังงาน", values[0], "kcal"], ["โปรตีน", values[1], "กรัม"], ["คาร์บ", values[2], "กรัม"], ["ไขมัน", values[3], "กรัม"], ["ใยอาหาร", values[4], "กรัม"]].map(([label, value, unit]) => `<div><small>${label}</small><strong>${value}</strong><span>${unit}</span></div>`).join("");
+  $("nutritionDialog").showModal();
 }
 
 document.querySelectorAll("[data-add-meal]").forEach((button) => button.addEventListener("click", () => {
@@ -346,13 +358,13 @@ function renderNutrition() {
 }
 
 function escapeHtml(text) { const div = document.createElement("div"); div.textContent = text; return div.innerHTML; }
-function openCustomFoodEditor(suggestedName = "") {
-  $("customFoodPanel").open = true;
+let customFoodTargetMeal = null;
+function openCustomFoodEditor(suggestedName = "", mealId = null) {
+  customFoodTargetMeal = mealId;
   if (suggestedName) $("customFoodName").value = suggestedName.replace(/\d+(?:\.\d+)?\s*(กรัม|มล\.?|ฟอง|ลูก|ชิ้น|แผ่น).*$/i, "").trim();
-  $("customFoodPanel").scrollIntoView({ behavior: "smooth", block: "start" });
-  setTimeout(() => $("customFoodName").focus(), 350);
+  $("customFoodDialog").showModal();
+  setTimeout(() => $("customFoodName").focus(), 100);
 }
-$("openCustomFood").addEventListener("click", () => openCustomFoodEditor());
 $("mealForm").addEventListener("submit", (event) => event.preventDefault());
 
 [["goalCalories", "calories"], ["goalProtein", "protein"], ["goalCarbs", "carbs"], ["goalFat", "fat"], ["goalFiber", "fiber"]].forEach(([id, key]) => { $(id).value = state.nutritionGoals[key]; });
@@ -377,7 +389,13 @@ $("customFoodForm").addEventListener("submit", (event) => {
   const food = { name, basis, unit: $("customFoodUnit").value, n: [calories, nutrientValue("customFoodProtein"), nutrientValue("customFoodCarbs"), nutrientValue("customFoodFat"), nutrientValue("customFoodFiber")] };
   const existing = state.customFoods.findIndex((item) => item.name.toLowerCase() === name.toLowerCase());
   if (existing >= 0) state.customFoods[existing] = food; else state.customFoods.push(food);
-  saveState(); renderCustomFoods(); renderMealPickers(); renderNutrition(); event.target.reset(); toast("เพิ่มอาหารของฉันแล้ว");
+  saveState(); renderCustomFoods(); renderMealPickers(); renderNutrition(); event.target.reset();
+  if (customFoodTargetMeal) {
+    const select = $(`food-${customFoodTargetMeal}`);
+    select.value = `food:${encodeURIComponent(food.name)}`;
+    updateMealPicker(customFoodTargetMeal);
+  }
+  $("customFoodDialog").close(); customFoodTargetMeal = null; toast("เพิ่มอาหารของฉันแล้ว");
 });
 
 const baselineMetrics = [
