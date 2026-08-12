@@ -1,25 +1,24 @@
-const STORAGE_KEY = "pop-of-health-v3";
-const LEGACY_KEY = "health2026_v2";
+const STORAGE_KEY = "pop-of-health-v4";
+const PREVIOUS_KEYS = ["pop-of-health-v3", "health2026_v2"];
 const today = new Date();
 const dayKey = localDateKey(today);
 const $ = (id) => document.getElementById(id);
 
 function localDateKey(date) {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
 function readState() {
   try {
     const current = localStorage.getItem(STORAGE_KEY);
     if (current) return JSON.parse(current);
-    const legacy = localStorage.getItem(LEGACY_KEY);
-    if (legacy) {
-      const migrated = JSON.parse(legacy);
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(migrated));
-      return migrated;
+    for (const key of PREVIOUS_KEYS) {
+      const saved = localStorage.getItem(key);
+      if (saved) {
+        const migrated = JSON.parse(saved);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(migrated));
+        return migrated;
+      }
     }
   } catch (error) {
     console.warn("Unable to read saved health data", error);
@@ -31,7 +30,9 @@ let state = readState();
 state.days ??= {};
 state.days[dayKey] ??= {};
 state.med ??= {};
+state.nutritionGoals ??= { calories: 2000, protein: 110, carbs: 220, fat: 65, fiber: 25 };
 const day = state.days[dayKey];
+day.meals ??= {};
 
 function saveState() {
   try {
@@ -46,12 +47,8 @@ $("date").textContent = today.toLocaleDateString("th-TH", { weekday: "long", day
 $("healthDate").textContent = today.toLocaleDateString("th-TH", { day: "numeric", month: "short" });
 
 const weeklyPlan = [
-  "Full Body และเดินเบา 15 นาที",
-  "พัก หรือเดินเบาสบาย ๆ",
-  "เดินเร็ว 2.5–3 กิโลเมตร",
-  "พัก หรือเดินเบาสบาย ๆ",
-  "Full Body และเดินเบา 15 นาที",
-  "พักและยืดเหยียดเบา ๆ",
+  "Full Body และเดินเบา 15 นาที", "พัก หรือเดินเบาสบาย ๆ", "เดินเร็ว 2.5–3 กิโลเมตร",
+  "พัก หรือเดินเบาสบาย ๆ", "Full Body และเดินเบา 15 นาที", "พักและยืดเหยียดเบา ๆ",
   "เดินเพิ่มระยะอย่างค่อยเป็นค่อยไป",
 ];
 const plan = weeklyPlan[today.getDay()];
@@ -59,31 +56,21 @@ $("plan").textContent = plan;
 $("trainingText").textContent = plan;
 
 const dailyChecks = [
-  ["food", "🥗", "อาหารตามแผน", "เลือกมื้อที่สมดุลและพอดี"],
-  ["protein", "🥩", "โปรตีน 100–120 กรัม", "กระจายโปรตีนในแต่ละมื้อ"],
-  ["veg", "🥬", "ผัก 2–3 กำมือ", "เพิ่มใยอาหารให้แต่ละวัน"],
-  ["sugar", "🥤", "ไม่มีน้ำหวาน", "เลือกน้ำเปล่าเป็นหลัก"],
-  ["water", "💧", "ดื่มน้ำเพียงพอ", "สังเกตสีปัสสาวะและความกระหาย"],
-  ["exercise", "🏃", "ทำตามแผนวันนี้", "ปรับความหนักตามสภาพร่างกาย"],
+  ["foodLog", "🍽️", "บันทึกอาหารวันนี้", "เห็นภาพรวมก่อนตัดสินใจมื้อต่อไป"],
+  ["water", "💧", "ดื่มน้ำเพียงพอ", "สังเกตความกระหายระหว่างวัน"],
+  ["exercise", "🏃", "ขยับร่างกายตามแผน", "ปรับความหนักตามสภาพร่างกาย"],
   ["breaks", "🪑", "ลุกจากโต๊ะทุก 45–60 นาที", "ขยับตัวสั้น ๆ ระหว่างวัน"],
-  ["cpap", "😴", "ใช้ CPAP ตลอดช่วงนอน", "ตรวจหน้ากากให้กระชับพอดี"],
-  ["bed", "🌙", "เข้านอน 21:30–22:00", "เตรียมตัวก่อนนอนให้สม่ำเสมอ"],
+  ["cpap", "😴", "ใส่ CPAP ขณะนอน", "บันทึกเวลาใส่เครื่องและเวลาตื่น"],
+  ["bed", "🌙", "เตรียมเข้านอนตามเวลา", "ลดสิ่งรบกวนก่อนนอน"],
 ];
 
 function renderDailyChecks() {
   $("checks").innerHTML = dailyChecks.map(([key, icon, title, detail]) => `
-    <label class="check">
-      <input type="checkbox" data-check="${key}" ${day[key] ? "checked" : ""}>
-      <span><b>${icon} ${title}</b><small>${detail}</small></span>
-    </label>`).join("");
-
-  document.querySelectorAll("[data-check]").forEach((input) => {
-    input.addEventListener("change", () => {
-      day[input.dataset.check] = input.checked;
-      saveState();
-      updateScore();
-    });
-  });
+    <label class="check"><input type="checkbox" data-check="${key}" ${day[key] ? "checked" : ""}>
+    <span><b>${icon} ${title}</b><small>${detail}</small></span></label>`).join("");
+  document.querySelectorAll("[data-check]").forEach((input) => input.addEventListener("change", () => {
+    day[input.dataset.check] = input.checked; saveState(); updateScore();
+  }));
   updateScore();
 }
 
@@ -95,27 +82,43 @@ function updateScore() {
   $("heroTitle").textContent = score === 100 ? "ดูแลตัวเองครบแล้ว เยี่ยมมาก" : score >= 60 ? "วันนี้ไปได้ดีเลย" : "มาเช็กอินสุขภาพกัน";
 }
 
-const fieldIds = ["weight", "waist", "glucose", "a1c", "cpapHours", "residual", "leak", "sleepHours", "walkKm", "pace", "hr", "rpe"];
-fieldIds.forEach((id) => { if (day[id] !== undefined && day[id] !== "") $(id).value = day[id]; });
-
-function updateSummary() {
-  const latest = latestValues();
-  $("weightNow").textContent = latest.weight ?? "—";
-  $("cpapNow").textContent = latest.cpapHours ?? "—";
-  $("ahiNow").textContent = latest.residual ?? "—";
-  $("walkNow").textContent = latest.walkKm ?? "—";
-  const distance = Number(latest.walkKm || 0);
-  $("fiveKbar").style.width = `${Math.min(100, (distance / 5) * 100)}%`;
-}
+const savedFieldIds = ["weight", "waist", "glucose", "a1c", "walkKm", "walkMinutes", "cpapStart", "wakeTime", "morningNote"];
+savedFieldIds.forEach((id) => { if ($(id) && day[id] !== undefined && day[id] !== "") $(id).value = day[id]; });
 
 function latestValues() {
   const result = {};
   Object.keys(state.days).sort().reverse().forEach((date) => {
-    fieldIds.forEach((key) => {
-      if (result[key] === undefined && state.days[date][key] !== undefined && state.days[date][key] !== "") result[key] = state.days[date][key];
+    Object.entries(state.days[date]).forEach(([key, value]) => {
+      if (result[key] === undefined && value !== undefined && value !== "") result[key] = value;
     });
   });
   return result;
+}
+
+function sleepDuration(start, wake) {
+  if (!start || !wake) return null;
+  const [startHour, startMinute] = start.split(":").map(Number);
+  const [wakeHour, wakeMinute] = wake.split(":").map(Number);
+  let minutes = wakeHour * 60 + wakeMinute - (startHour * 60 + startMinute);
+  if (minutes <= 0) minutes += 24 * 60;
+  if (minutes > 16 * 60) return null;
+  return Math.round((minutes / 60) * 10) / 10;
+}
+
+function updateSummary() {
+  const latest = latestValues();
+  $("weightNow").textContent = latest.weight ?? "—";
+  $("walkNow").textContent = latest.walkKm ?? "—";
+  const distance = Number(latest.walkKm || 0);
+  $("fiveKbar").style.width = `${Math.min(100, (distance / 5) * 100)}%`;
+  const duration = sleepDuration(latest.cpapStart, latest.wakeTime);
+  $("sleepNow").textContent = duration ?? "—";
+  const todayNutrition = calculateNutrition();
+  $("calorieNow").textContent = Math.round(todayNutrition.totals.calories);
+  if (day.walkKm && day.walkMinutes) {
+    const pace = Number(day.walkMinutes) / Number(day.walkKm);
+    $("paceResult").textContent = Number.isFinite(pace) ? `Pace โดยประมาณ ${Math.floor(pace)}:${String(Math.round((pace % 1) * 60)).padStart(2, "0")} นาที/กม.` : "";
+  }
 }
 
 function captureFields(ids) {
@@ -123,47 +126,247 @@ function captureFields(ids) {
     const value = $(id).value.trim();
     if (value === "") delete day[id]; else day[id] = value;
   });
-  saveState();
-  updateSummary();
+  saveState(); updateSummary();
 }
 
 $("healthForm").addEventListener("submit", (event) => {
-  event.preventDefault();
-  captureFields(["weight", "waist", "glucose", "a1c"]);
-  drawWeightChart();
-  toast("บันทึกข้อมูลสุขภาพแล้ว");
-});
-
-$("sleepForm").addEventListener("submit", (event) => {
-  event.preventDefault();
-  captureFields(["cpapHours", "residual", "leak", "sleepHours"]);
-  toast("บันทึกข้อมูลการนอนแล้ว");
+  event.preventDefault(); captureFields(["weight", "waist", "glucose", "a1c"]); drawWeightChart(); toast("บันทึกข้อมูลสุขภาพแล้ว");
 });
 
 $("walkForm").addEventListener("submit", (event) => {
+  event.preventDefault(); captureFields(["walkKm", "walkMinutes"]); toast("บันทึกการเดินแล้ว");
+});
+
+document.querySelectorAll("[data-symptom]").forEach((input) => {
+  input.checked = (day.morningSymptoms || []).includes(input.dataset.symptom);
+});
+$("sleepForm").addEventListener("submit", (event) => {
   event.preventDefault();
-  captureFields(["walkKm", "pace", "hr", "rpe"]);
-  toast("บันทึกการเดินแล้ว");
+  captureFields(["cpapStart", "wakeTime", "morningNote"]);
+  day.morningSymptoms = [...document.querySelectorAll("[data-symptom]:checked")].map((input) => input.dataset.symptom);
+  day.cpap = Boolean(day.cpapStart);
+  saveState(); renderDailyChecks(); renderSleepSummary(); updateSummary(); toast("บันทึกการนอนแล้ว");
+});
+
+function renderSleepSummary() {
+  const duration = sleepDuration(day.cpapStart, day.wakeTime);
+  const symptoms = day.morningSymptoms || [];
+  if (!duration) { $("sleepSummary").textContent = "ยังไม่มีข้อมูลเมื่อคืน"; return; }
+  $("sleepSummary").textContent = `ใส่เครื่องประมาณ ${duration} ชั่วโมง${symptoms.length ? ` · ${symptoms.join(", ")}` : ""}`;
+}
+
+// Nutrition values are approximate typical values per stated base portion.
+const foodDatabase = [
+  { aliases: ["เนื้อทอด"], name: "เนื้อทอด", basis: 100, unit: "g", n: [250, 26, 0, 17, 0] },
+  { aliases: ["อกไก่", "ไก่ย่าง", "ไก่ต้ม"], name: "อกไก่สุก", basis: 100, unit: "g", n: [165, 31, 0, 3.6, 0] },
+  { aliases: ["หมูไม่ติดมัน", "หมูย่าง", "หมูต้ม"], name: "เนื้อหมูสุก", basis: 100, unit: "g", n: [242, 27, 0, 14, 0] },
+  { aliases: ["นมโอ๊ต", "oat milk"], name: "นมโอ๊ต", basis: 100, unit: "ml", n: [45, 1, 6.7, 1.5, .8] },
+  { aliases: ["ข้าวกล้อง"], name: "ข้าวกล้องสุก", basis: 100, unit: "g", n: [123, 2.7, 25.6, 1, 1.6] },
+  { aliases: ["ข้าวสวย", "ข้าวขาว", "ข้าว"], name: "ข้าวสวย", basis: 100, unit: "g", n: [130, 2.7, 28.2, .3, .4] },
+  { aliases: ["ไข่ต้ม", "ไข่ดาว", "ไข่"], name: "ไข่", basis: 1, unit: "piece", n: [72, 6.3, .4, 4.8, 0] },
+  { aliases: ["เต้าหู้"], name: "เต้าหู้", basis: 100, unit: "g", n: [144, 17, 3, 9, 2.3] },
+  { aliases: ["ปลา"], name: "ปลาเนื้อขาวสุก", basis: 100, unit: "g", n: [150, 26, 0, 5, 0] },
+  { aliases: ["ผักรวม", "ผัก"], name: "ผักรวม", basis: 100, unit: "g", n: [35, 2, 7, .3, 3] },
+  { aliases: ["กล้วย"], name: "กล้วย", basis: 1, unit: "piece", n: [105, 1.3, 27, .4, 3.1] },
+  { aliases: ["แอปเปิล", "แอปเปิ้ล"], name: "แอปเปิล", basis: 1, unit: "piece", n: [95, .5, 25, .3, 4.4] },
+  { aliases: ["ขนมปังโฮลวีต", "ขนมปัง"], name: "ขนมปัง", basis: 1, unit: "slice", n: [80, 3, 14, 1, 2] },
+  { aliases: ["เวย์", "whey"], name: "เวย์โปรตีน", basis: 1, unit: "scoop", n: [120, 24, 3, 2, 0] },
+  { aliases: ["โยเกิร์ต"], name: "โยเกิร์ตธรรมชาติ", basis: 100, unit: "g", n: [63, 5.3, 7, 1.6, 0] },
+  { aliases: ["นมวัว", "นมสด", "นม"], name: "นม", basis: 100, unit: "ml", n: [61, 3.2, 4.8, 3.3, 0] },
+  { aliases: ["น้ำมัน"], name: "น้ำมันปรุงอาหาร", basis: 1, unit: "tbsp", n: [119, 0, 0, 13.5, 0] },
+].sort((a, b) => Math.max(...b.aliases.map((x) => x.length)) - Math.max(...a.aliases.map((x) => x.length)));
+
+const thaiDigits = { "๐": "0", "๑": "1", "๒": "2", "๓": "3", "๔": "4", "๕": "5", "๖": "6", "๗": "7", "๘": "8", "๙": "9" };
+function normalizeFoodText(text) { return text.toLowerCase().replace(/[๐-๙]/g, (digit) => thaiDigits[digit]).trim(); }
+
+function parseFoodLine(rawLine) {
+  const line = normalizeFoodText(rawLine);
+  const food = foodDatabase.find((entry) => entry.aliases.some((alias) => line.includes(alias)));
+  if (!food) return null;
+  const amountMatch = line.match(/(\d+(?:\.\d+)?)/);
+  let amount = amountMatch ? Number(amountMatch[1]) : food.basis;
+  let scale;
+  if (food.unit === "g" && /ทัพพี/.test(line)) scale = (amount * 80) / food.basis;
+  else if (food.unit === "g" && /กิโล|\bkg\b/.test(line)) scale = (amount * 1000) / food.basis;
+  else if (food.unit === "ml" && /ลิตร|\bl\b/.test(line)) scale = (amount * 1000) / food.basis;
+  else scale = amount / food.basis;
+  return { name: food.name, amount, nutrients: food.n.map((value) => value * scale) };
+}
+
+function splitFoodEntries(text) {
+  return text.split(/[\n,;]+/).flatMap((rawPart) => {
+    const part = normalizeFoodText(rawPart);
+    if (!part) return [];
+    const matches = [];
+    foodDatabase.forEach((food) => food.aliases.forEach((alias) => {
+      const index = part.indexOf(alias);
+      if (index >= 0) matches.push({ index, length: alias.length });
+    }));
+    const starts = matches.sort((a, b) => a.index - b.index || b.length - a.length).filter((match, index, all) => index === 0 || match.index !== all[index - 1].index).map((match) => match.index);
+    if (starts.length <= 1) return [part];
+    return starts.map((start, index) => part.slice(start, starts[index + 1] ?? part.length).trim()).filter(Boolean);
+  });
+}
+
+const mealIds = ["breakfast", "lunch", "dinner", "snack"];
+mealIds.forEach((mealId) => {
+  day.meals[mealId] ??= { text: "", skipped: false };
+  $(`meal-${mealId}`).value = day.meals[mealId].text || "";
+  const skip = document.querySelector(`[data-skip="${mealId}"]`);
+  skip.checked = Boolean(day.meals[mealId].skipped);
+  const card = document.querySelector(`[data-meal-card="${mealId}"]`);
+  card.classList.toggle("is-skipped", skip.checked);
+  skip.addEventListener("change", () => {
+    day.meals[mealId].skipped = skip.checked; card.classList.toggle("is-skipped", skip.checked); saveMeals(); renderNutrition();
+  });
+});
+$("ifDay").checked = Boolean(day.ifDay);
+$("ifDay").addEventListener("change", () => { day.ifDay = $("ifDay").checked; saveState(); renderNutrition(); });
+
+function calculateNutrition() {
+  const totals = { calories: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 };
+  const mealResults = {};
+  const unknown = [];
+  mealIds.forEach((mealId) => {
+    const meal = day.meals[mealId] || { text: "", skipped: false };
+    const mealTotal = { calories: 0, protein: 0, carbs: 0, fat: 0, fiber: 0, count: 0 };
+    if (!meal.skipped) {
+      splitFoodEntries(meal.text).forEach((line) => {
+        const parsed = parseFoodLine(line);
+        if (!parsed) { unknown.push(line); return; }
+        ["calories", "protein", "carbs", "fat", "fiber"].forEach((key, index) => { mealTotal[key] += parsed.nutrients[index]; totals[key] += parsed.nutrients[index]; });
+        mealTotal.count += 1;
+      });
+    }
+    mealResults[mealId] = mealTotal;
+  });
+  return { totals, mealResults, unknown };
+}
+
+function saveMeals() {
+  mealIds.forEach((mealId) => { day.meals[mealId].text = $(`meal-${mealId}`).value.trim(); });
+  day.foodLog = mealIds.some((mealId) => day.meals[mealId].text || day.meals[mealId].skipped);
+  saveState(); renderDailyChecks(); updateSummary();
+}
+
+function renderNutrition() {
+  const { totals, mealResults, unknown } = calculateNutrition();
+  const goals = state.nutritionGoals;
+  $("totalCalories").textContent = Math.round(totals.calories);
+  $("calorieNow").textContent = Math.round(totals.calories);
+  $("nutritionHeadline").textContent = day.ifDay ? "โหมด IF · นับเฉพาะมื้อที่บันทึก" : totals.calories ? "รวมจากรายการที่ฐานข้อมูลรู้จัก" : "ยังไม่มีรายการอาหารวันนี้";
+  const rows = [["พลังงาน", "calories", "kcal"], ["โปรตีน", "protein", "ก."], ["คาร์บ", "carbs", "ก."], ["ไขมัน", "fat", "ก."], ["ใยอาหาร", "fiber", "ก."]];
+  $("nutritionProgress").innerHTML = rows.map(([label, key, unit]) => {
+    const percent = goals[key] ? (totals[key] / goals[key]) * 100 : 0;
+    return `<div class="nutrient-row ${percent > 110 ? "over" : ""}"><span>${label}</span><div class="nutrient-bar"><i style="width:${Math.min(100, percent)}%"></i></div><span>${Math.round(totals[key] * 10) / 10} / ${goals[key]} ${unit}</span></div>`;
+  }).join("");
+  const remaining = rows.map(([label, key, unit]) => `${label} ${Math.max(0, Math.round((goals[key] - totals[key]) * 10) / 10)} ${unit}`).join(" · ");
+  $("nutritionRemaining").innerHTML = `<strong>ยังเหลือตามเป้าหมายที่ตั้งไว้</strong><br>${remaining}`;
+  mealIds.forEach((mealId) => {
+    const result = mealResults[mealId];
+    const skipped = day.meals[mealId].skipped;
+    $(`result-${mealId}`).textContent = skipped ? "งดมื้อนี้" : result.count ? `ประมาณ ${Math.round(result.calories)} kcal · โปรตีน ${Math.round(result.protein * 10) / 10} ก.` : "";
+  });
+  $("unknownFoods").classList.toggle("hidden", unknown.length === 0);
+  $("unknownFoods").innerHTML = unknown.length ? `<strong>ยังคำนวณไม่ได้</strong><br>${unknown.map(escapeHtml).join(" · ")}<br><small>ลองพิมพ์หนึ่งรายการต่อบรรทัดและใส่หน่วย เช่น กรัม, มล., ฟอง, ลูก หรือแผ่น</small>` : "";
+}
+
+function escapeHtml(text) { const div = document.createElement("div"); div.textContent = text; return div.innerHTML; }
+$("mealForm").addEventListener("submit", (event) => { event.preventDefault(); saveMeals(); renderNutrition(); toast("คำนวณและบันทึกอาหารแล้ว"); });
+
+[["goalCalories", "calories"], ["goalProtein", "protein"], ["goalCarbs", "carbs"], ["goalFat", "fat"], ["goalFiber", "fiber"]].forEach(([id, key]) => { $(id).value = state.nutritionGoals[key]; });
+$("saveNutritionGoals").addEventListener("click", () => {
+  [["goalCalories", "calories"], ["goalProtein", "protein"], ["goalCarbs", "carbs"], ["goalFat", "fat"], ["goalFiber", "fiber"]].forEach(([id, key]) => { state.nutritionGoals[key] = Math.max(0, Number($(id).value) || 0); });
+  saveState(); renderNutrition(); toast("บันทึกเป้าหมายสารอาหารแล้ว");
 });
 
 const baselineMetrics = [
-  ["น้ำหนักตั้งต้น", "85 กก.", "เป้าหมาย 81–82"], ["Fasting glucose", "108", "ติดตามตามนัด"],
-  ["HbA1c", "ยังไม่บันทึก", "รอตรวจ"], ["Triglyceride", "199", "ติดตาม"],
-  ["HDL", "57", "บันทึกตั้งต้น"], ["LDL", "140", "ติดตาม"],
-  ["AST", "57", "ติดตาม"], ["ALT", "104", "ติดตาม"],
-  ["Uric acid", "8.4", "ติดตาม"], ["Creatinine", "0.87", "บันทึกตั้งต้น"],
-  ["eGFR", "110", "บันทึกตั้งต้น"], ["Platelet", "228,000", "ยืนยันจากใบตรวจ"],
+  ["น้ำหนักตั้งต้น", "85 กก.", "เป้าหมาย 81–82"], ["Fasting glucose", "108", "ติดตามตามนัด"], ["HbA1c", "ยังไม่บันทึก", "รอตรวจ"],
+  ["Triglyceride", "199", "ติดตาม"], ["HDL", "57", "บันทึกตั้งต้น"], ["LDL", "140", "ติดตาม"], ["AST", "57", "ติดตาม"], ["ALT", "104", "ติดตาม"],
+  ["Uric acid", "8.4", "ติดตาม"], ["Creatinine", "0.87", "บันทึกตั้งต้น"], ["eGFR", "110", "บันทึกตั้งต้น"], ["Platelet", "228,000", "ยืนยันจากใบตรวจ"],
   ["Urine bilirubin", "+1", "ติดตาม"], ["Hepatitis", "Non-reactive", "บันทึกตั้งต้น"],
 ];
 $("metrics").innerHTML = baselineMetrics.map(([name, value, note]) => `<div class="metric"><small>${name}</small><b>${value}</b><em>${note}</em></div>`).join("");
 
-const medicalItems = ["ตรวจ HbA1c", "ติดตาม AST / ALT / GGT / ALP / Bilirubin", "ติดตาม Lipid profile", "ติดตาม Uric acid", "สอบถามเรื่อง Ultrasound ตับ/ช่องท้อง", "ทบทวนข้อมูล CPAP และ Residual AHI"];
+const medicalItems = ["ตรวจ HbA1c", "ติดตาม AST / ALT / GGT / ALP / Bilirubin", "ติดตาม Lipid profile", "ติดตาม Uric acid", "สอบถามเรื่อง Ultrasound ตับ/ช่องท้อง", "ทบทวนการใช้งาน CPAP และอาการหลังตื่น"];
 $("medical").innerHTML = medicalItems.map((item, index) => `<label class="check"><input type="checkbox" data-medical="${index}" ${state.med[index] ? "checked" : ""}><span><b>${item}</b></span></label>`).join("");
 document.querySelectorAll("[data-medical]").forEach((input) => input.addEventListener("change", () => { state.med[input.dataset.medical] = input.checked; saveState(); }));
 
-const sleepItems = [["mask", "ตรวจหน้ากากและสาย CPAP"], ["screen", "พักจากหน้าจอก่อนนอน"], ["caffeine", "ไม่มีคาเฟอีนช่วงเย็น"], ["room", "เตรียมห้องให้มืดและเย็นสบาย"]];
-$("sleepChecks").innerHTML = sleepItems.map(([key, text]) => `<label class="check"><input type="checkbox" data-sleep="${key}" ${day[`sleep_${key}`] ? "checked" : ""}><span><b>${text}</b></span></label>`).join("");
-document.querySelectorAll("[data-sleep]").forEach((input) => input.addEventListener("change", () => { day[`sleep_${input.dataset.sleep}`] = input.checked; saveState(); }));
+const workoutExercises = [
+  { name: "Wall / Incline Push-up", goal: "8–12 ครั้ง", target: 12, unit: "ครั้ง", timed: false },
+  { name: "Chair Squat", goal: "10 ครั้ง", target: 10, unit: "ครั้ง", timed: false },
+  { name: "Dumbbell Row", goal: "10–12 ครั้งต่อข้าง", target: 12, unit: "ครั้ง", timed: false },
+  { name: "Dumbbell Romanian Deadlift", goal: "10 ครั้ง", target: 10, unit: "ครั้ง", timed: false },
+  { name: "Dumbbell Shoulder Press", goal: "8–10 ครั้ง", target: 10, unit: "ครั้ง", timed: false },
+  { name: "Knee Plank", goal: "20 วินาที", target: 20, unit: "วินาที", timed: true },
+];
+const coach = { exercise: 0, set: 1, count: 0, cadenceTimer: null, cadenceTick: 0, restTimer: null, pending: null };
+
+function beep(frequency = 660) {
+  try {
+    beep.context ??= new (window.AudioContext || window.webkitAudioContext)();
+    const oscillator = beep.context.createOscillator(); const gain = beep.context.createGain();
+    oscillator.frequency.value = frequency; gain.gain.value = .035; oscillator.connect(gain); gain.connect(beep.context.destination); oscillator.start(); oscillator.stop(beep.context.currentTime + .07);
+  } catch { /* Sound is optional. */ }
+}
+
+function renderCoach() {
+  const exercise = workoutExercises[coach.exercise];
+  $("workoutStep").textContent = `ท่าที่ ${coach.exercise + 1} จาก ${workoutExercises.length}`;
+  $("exerciseName").textContent = exercise.name; $("exerciseGoal").textContent = `เซต ${coach.set} จาก 3 · เป้าหมาย ${exercise.goal}`;
+  $("repCount").textContent = coach.count; $("repUnit").textContent = exercise.unit;
+  $("setDots").innerHTML = [1, 2, 3].map((set) => `<i class="${set < coach.set ? "done" : set === coach.set ? "current" : ""}"></i>`).join("");
+}
+
+function stopCadence() {
+  clearInterval(coach.cadenceTimer); coach.cadenceTimer = null; coach.cadenceTick = 0;
+  $("cadenceButton").textContent = "เริ่มจังหวะอัตโนมัติ";
+}
+
+function toggleCadence() {
+  if (coach.cadenceTimer) { stopCadence(); $("cadencePhase").textContent = "หยุดชั่วคราว"; return; }
+  const exercise = workoutExercises[coach.exercise];
+  $("cadenceButton").textContent = "หยุดจังหวะ"; beep();
+  coach.cadenceTimer = setInterval(() => {
+    if (exercise.timed) {
+      coach.count += 1; $("cadencePhase").textContent = "เกร็งลำตัวและหายใจตามปกติ"; beep(coach.count === exercise.target ? 880 : 520);
+    } else {
+      coach.cadenceTick = (coach.cadenceTick + 1) % 3;
+      $("cadencePhase").textContent = coach.cadenceTick === 1 ? "ลงช้า ๆ" : coach.cadenceTick === 2 ? "คุมจังหวะ" : "ดันกลับขึ้น";
+      if (coach.cadenceTick === 0) { coach.count += 1; beep(); }
+    }
+    if (coach.count >= exercise.target) { stopCadence(); $("cadencePhase").textContent = "ครบเป้าหมายแล้ว"; }
+    renderCoach();
+  }, 1000);
+}
+
+function finishRest() {
+  clearInterval(coach.restTimer); coach.restTimer = null; $("restPanel").classList.add("hidden");
+  if (coach.pending) { coach.exercise = coach.pending.exercise; coach.set = coach.pending.set; coach.count = 0; coach.pending = null; renderCoach(); $("cadencePhase").textContent = "พร้อมเมื่อคุณพร้อม"; }
+}
+
+function startRest() {
+  let remaining = 75; $("restTime").textContent = remaining; $("restPanel").classList.remove("hidden");
+  coach.restTimer = setInterval(() => { remaining -= 1; $("restTime").textContent = remaining; if (remaining <= 3 && remaining > 0) beep(760); if (remaining <= 0) { beep(920); finishRest(); } }, 1000);
+}
+
+function finishSet() {
+  stopCadence();
+  if (coach.set < 3) coach.pending = { exercise: coach.exercise, set: coach.set + 1 };
+  else if (coach.exercise < workoutExercises.length - 1) coach.pending = { exercise: coach.exercise + 1, set: 1 };
+  else {
+    day.workoutCompleted = true; day.exercise = true; saveState(); renderDailyChecks();
+    $("cadencePhase").textContent = "ฝึกครบทุกท่าแล้ว เยี่ยมมาก"; $("finishSet").disabled = true; toast("บันทึก Full Body สำเร็จแล้ว"); return;
+  }
+  startRest();
+}
+
+$("startWorkout").addEventListener("click", () => { Object.assign(coach, { exercise: 0, set: 1, count: 0, pending: null }); $("finishSet").disabled = false; $("workoutCoach").classList.remove("hidden"); renderCoach(); $("workoutCoach").scrollIntoView({ behavior: "smooth", block: "start" }); });
+$("closeWorkout").addEventListener("click", () => { stopCadence(); clearInterval(coach.restTimer); $("workoutCoach").classList.add("hidden"); });
+$("cadenceButton").addEventListener("click", toggleCadence);
+$("plusRep").addEventListener("click", () => { coach.count += 1; renderCoach(); beep(); });
+$("minusRep").addEventListener("click", () => { coach.count = Math.max(0, coach.count - 1); renderCoach(); });
+$("finishSet").addEventListener("click", finishSet); $("skipRest").addEventListener("click", finishRest);
 
 function drawWeightChart() {
   const canvas = $("chart");
@@ -171,17 +374,11 @@ function drawWeightChart() {
   const empty = $("chartEmpty");
   if (entries.length < 2) { canvas.hidden = true; empty.hidden = false; return; }
   canvas.hidden = false; empty.hidden = true;
-  const ratio = window.devicePixelRatio || 1;
-  const width = canvas.clientWidth;
-  const height = 180;
-  canvas.width = width * ratio; canvas.height = height * ratio;
-  const ctx = canvas.getContext("2d");
-  ctx.scale(ratio, ratio);
-  const values = entries.map((item) => item.value);
-  const min = Math.min(...values) - .5; const max = Math.max(...values) + .5;
+  const ratio = window.devicePixelRatio || 1; const width = canvas.clientWidth; const height = 180;
+  canvas.width = width * ratio; canvas.height = height * ratio; const ctx = canvas.getContext("2d"); ctx.scale(ratio, ratio);
+  const values = entries.map((item) => item.value); const min = Math.min(...values) - .5; const max = Math.max(...values) + .5;
   const point = (value, index) => ({ x: 18 + (index * (width - 36)) / (entries.length - 1), y: height - 28 - ((value - min) / (max - min || 1)) * (height - 56) });
-  ctx.strokeStyle = "#dfe7e3"; ctx.lineWidth = 1;
-  [0, 1, 2].forEach((line) => { const y = 24 + line * 58; ctx.beginPath(); ctx.moveTo(12, y); ctx.lineTo(width - 12, y); ctx.stroke(); });
+  ctx.strokeStyle = "#dfe7e3"; ctx.lineWidth = 1; [0, 1, 2].forEach((line) => { const y = 24 + line * 58; ctx.beginPath(); ctx.moveTo(12, y); ctx.lineTo(width - 12, y); ctx.stroke(); });
   const gradient = ctx.createLinearGradient(0, 0, 0, height); gradient.addColorStop(0, "rgba(23,111,93,.22)"); gradient.addColorStop(1, "rgba(23,111,93,0)");
   ctx.beginPath(); entries.forEach((item, index) => { const p = point(item.value, index); index ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y); }); ctx.lineTo(width - 18, height - 22); ctx.lineTo(18, height - 22); ctx.closePath(); ctx.fillStyle = gradient; ctx.fill();
   ctx.beginPath(); entries.forEach((item, index) => { const p = point(item.value, index); index ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y); }); ctx.strokeStyle = "#176f5d"; ctx.lineWidth = 3; ctx.lineJoin = "round"; ctx.stroke();
@@ -195,21 +392,16 @@ function navigate(screenId) {
 }
 document.querySelectorAll("[data-go]").forEach((button) => button.addEventListener("click", () => navigate(button.dataset.go)));
 $("openQuickCheck").addEventListener("click", () => { document.querySelector("#checks input")?.focus(); document.querySelector(".card:has(#checks)")?.scrollIntoView({ behavior: "smooth", block: "start" }); });
-
 function toast(message) { const element = $("toast"); element.textContent = message; element.classList.add("show"); clearTimeout(toast.timer); toast.timer = setTimeout(() => element.classList.remove("show"), 1900); }
 
-$("export").addEventListener("click", () => {
-  const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
-  const link = document.createElement("a"); link.href = URL.createObjectURL(blob); link.download = `pop-of-health-${dayKey}.json`; link.click(); URL.revokeObjectURL(link.href);
-});
+$("export").addEventListener("click", () => { const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" }); const link = document.createElement("a"); link.href = URL.createObjectURL(blob); link.download = `pop-of-health-${dayKey}.json`; link.click(); URL.revokeObjectURL(link.href); });
 $("import").addEventListener("click", () => $("file").click());
 $("file").addEventListener("change", (event) => {
-  const file = event.target.files?.[0]; if (!file) return;
-  const reader = new FileReader();
+  const file = event.target.files?.[0]; if (!file) return; const reader = new FileReader();
   reader.onload = () => { try { const imported = JSON.parse(reader.result); if (!imported || typeof imported !== "object" || typeof imported.days !== "object") throw new Error("Invalid backup"); localStorage.setItem(STORAGE_KEY, JSON.stringify(imported)); location.reload(); } catch { toast("ไฟล์สำรองไม่ถูกต้อง"); } };
   reader.readAsText(file);
 });
-$("wipe").addEventListener("click", () => { if (confirm("ลบข้อมูลสุขภาพทั้งหมดจากอุปกรณ์นี้? การดำเนินการนี้ย้อนกลับไม่ได้")) { localStorage.removeItem(STORAGE_KEY); localStorage.removeItem(LEGACY_KEY); location.reload(); } });
+$("wipe").addEventListener("click", () => { if (confirm("ลบข้อมูลสุขภาพทั้งหมดจากอุปกรณ์นี้? การดำเนินการนี้ย้อนกลับไม่ได้")) { [STORAGE_KEY, ...PREVIOUS_KEYS].forEach((key) => localStorage.removeItem(key)); location.reload(); } });
 
 let installPrompt;
 window.addEventListener("beforeinstallprompt", (event) => { event.preventDefault(); installPrompt = event; $("install").classList.remove("hidden"); });
@@ -218,6 +410,4 @@ window.addEventListener("appinstalled", () => toast("ติดตั้ง Pop o
 if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch((error) => console.warn("Service worker registration failed", error)));
 window.addEventListener("resize", drawWeightChart);
 
-renderDailyChecks();
-updateSummary();
-drawWeightChart();
+renderDailyChecks(); renderSleepSummary(); renderNutrition(); updateSummary(); drawWeightChart();

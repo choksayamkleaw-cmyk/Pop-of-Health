@@ -34,8 +34,8 @@
         <div class="section-heading"><div><p class="eyebrow">ข้อมูลล่าสุด</p><h3>ตัวชี้วัดสำคัญ</h3></div><button class="text-button" type="button" data-go="health">ดูทั้งหมด</button></div>
         <div class="stats">
           <article class="stat mint"><span class="stat-icon">⚖</span><small>น้ำหนัก</small><b id="weightNow">—</b><span>กก.</span></article>
-          <article class="stat lilac"><span class="stat-icon">☾</span><small>ใช้ CPAP</small><b id="cpapNow">—</b><span>ชม.</span></article>
-          <article class="stat peach"><span class="stat-icon">◉</span><small>Residual AHI</small><b id="ahiNow">—</b><span>ครั้ง/ชม.</span></article>
+          <article class="stat lilac"><span class="stat-icon">☾</span><small>เวลานอน</small><b id="sleepNow">—</b><span>ชม.</span></article>
+          <article class="stat peach"><span class="stat-icon">◉</span><small>พลังงานวันนี้</small><b id="calorieNow">0</b><span>kcal</span></article>
           <article class="stat blue"><span class="stat-icon">◒</span><small>เดินล่าสุด</small><b id="walkNow">—</b><span>กม.</span></article>
         </div>
 
@@ -43,11 +43,31 @@
         <article class="card"><div class="card-heading"><div><p class="eyebrow">แนวโน้ม</p><h3>น้ำหนัก 14 รายการล่าสุด</h3></div><button class="text-button" type="button" data-go="health">เพิ่มข้อมูล</button></div><canvas id="chart" height="180" aria-label="กราฟแนวโน้มน้ำหนัก"></canvas><p id="chartEmpty" class="empty-note">เริ่มบันทึกน้ำหนักเพื่อดูแนวโน้ม</p></article>
       </section>
 
+      <section id="food" class="screen" aria-labelledby="food-title">
+        <div class="page-heading"><p class="eyebrow">FOOD LOG</p><h2 id="food-title">อาหารวันนี้</h2><p>พิมพ์สิ่งที่กินและปริมาณ แอปจะคำนวณสารอาหารโดยประมาณให้ในเครื่อง</p></div>
+        <article class="nutrition-hero">
+          <div><p class="eyebrow">พลังงานรวม</p><strong><span id="totalCalories">0</span> <small>kcal</small></strong><p id="nutritionHeadline">ยังไม่มีรายการอาหารวันนี้</p></div>
+          <label class="if-toggle"><input id="ifDay" type="checkbox"><span>วันนี้ทำ IF</span></label>
+        </article>
+        <article class="card"><div class="card-heading"><div><p class="eyebrow">เทียบเป้าหมายวันนี้</p><h3>สารอาหารหลัก</h3></div><span class="pill">ค่าประมาณ</span></div><div id="nutritionProgress" class="nutrition-progress"></div><div id="nutritionRemaining" class="remaining-box"></div></article>
+        <form id="mealForm">
+          <article class="meal-card" data-meal-card="breakfast"><div class="meal-head"><div><span>☀️</span><div><p class="eyebrow">BREAKFAST</p><h3>มื้อเช้า</h3></div></div><label class="skip-toggle"><input type="checkbox" data-skip="breakfast"> งดมื้อนี้</label></div><textarea id="meal-breakfast" rows="3" placeholder="หนึ่งรายการต่อบรรทัด เช่น&#10;ไข่ 2 ฟอง&#10;นมโอ๊ต 250 มล."></textarea><p class="meal-result" id="result-breakfast"></p></article>
+          <article class="meal-card" data-meal-card="lunch"><div class="meal-head"><div><span>🌤️</span><div><p class="eyebrow">LUNCH</p><h3>มื้อกลางวัน</h3></div></div><label class="skip-toggle"><input type="checkbox" data-skip="lunch"> งดมื้อนี้</label></div><textarea id="meal-lunch" rows="3" placeholder="หนึ่งรายการต่อบรรทัด เช่น&#10;ข้าวสวย 200 กรัม&#10;อกไก่ 150 กรัม"></textarea><p class="meal-result" id="result-lunch"></p></article>
+          <article class="meal-card" data-meal-card="dinner"><div class="meal-head"><div><span>🌙</span><div><p class="eyebrow">DINNER</p><h3>มื้อเย็น</h3></div></div><label class="skip-toggle"><input type="checkbox" data-skip="dinner"> งดมื้อนี้</label></div><textarea id="meal-dinner" rows="3" placeholder="หนึ่งรายการต่อบรรทัด เช่น&#10;ปลา 180 กรัม&#10;ผัก 200 กรัม"></textarea><p class="meal-result" id="result-dinner"></p></article>
+          <article class="meal-card" data-meal-card="snack"><div class="meal-head"><div><span>🍌</span><div><p class="eyebrow">SNACK</p><h3>ของว่าง</h3></div></div><label class="skip-toggle"><input type="checkbox" data-skip="snack"> งดมื้อนี้</label></div><textarea id="meal-snack" rows="2" placeholder="เช่น กล้วย 1 ลูก"></textarea><p class="meal-result" id="result-snack"></p></article>
+          <button class="primary-button" type="submit">คำนวณและบันทึกอาหาร</button>
+        </form>
+        <article id="unknownFoods" class="unknown-foods hidden"></article>
+        <details class="card target-settings"><summary>ปรับเป้าหมายสารอาหารต่อวัน</summary><p>ค่าเริ่มต้นเป็นเพียงตัวอย่าง ปรับตามเป้าหมายที่คุณและผู้เชี่ยวชาญกำหนดร่วมกัน</p><div class="form-grid"><label>พลังงาน (kcal)<input id="goalCalories" type="number" min="0"></label><label>โปรตีน (กรัม)<input id="goalProtein" type="number" min="0"></label><label>คาร์บ (กรัม)<input id="goalCarbs" type="number" min="0"></label><label>ไขมัน (กรัม)<input id="goalFat" type="number" min="0"></label><label>ใยอาหาร (กรัม)<input id="goalFiber" type="number" min="0"></label><button id="saveNutritionGoals" class="secondary-button full-span" type="button">บันทึกเป้าหมาย</button></div></details>
+        <p class="medical-note outside-note">ตัวเลขคำนวณจากฐานอาหารขนาดเล็กและค่าทั่วไป จึงอาจต่างจากยี่ห้อ วิธีปรุง และปริมาณจริง รายการที่ไม่รู้จักจะไม่ถูกนำไปรวม</p>
+      </section>
+
       <section id="training" class="screen" aria-labelledby="training-title">
         <div class="page-heading"><p class="eyebrow">MOVEMENT</p><h2 id="training-title">การเคลื่อนไหว</h2><p>ค่อย ๆ สร้างความแข็งแรงและระยะทาง โดยไม่ฝืนร่างกาย</p></div>
         <article class="card accent-card"><span class="feature-icon">🏃</span><p class="eyebrow">แผนวันนี้</p><h3 id="trainingText"></h3><div class="progress"><i id="fiveKbar"></i></div><p class="note"><strong>เป้าหมาย:</strong> เดิน 5 กม. วันที่ 1 พฤศจิกายน 2569</p></article>
-        <article class="card"><div class="card-heading"><div><p class="eyebrow">บันทึกกิจกรรม</p><h3>การเดินวันนี้</h3></div><span class="pill">5K PLAN</span></div><form id="walkForm" class="form-grid"><label>ระยะทาง (กม.)<input id="walkKm" type="number" min="0" step=".01" inputmode="decimal"></label><label>Pace (นาที/กม.)<input id="pace" type="text" inputmode="decimal" placeholder="10:00"></label><label>ชีพจรเฉลี่ย<input id="hr" type="number" min="0" inputmode="numeric" placeholder="bpm"></label><label>ความเหนื่อย RPE<input id="rpe" type="number" min="1" max="10" inputmode="numeric" placeholder="1–10"></label><button class="primary-button full-span" type="submit">บันทึกการเดิน</button></form></article>
-        <article class="card"><p class="eyebrow">พฤหัสบดี / อาทิตย์</p><h3>Full Body แบบเริ่มต้น</h3><ol class="workout-list"><li><span>01</span>Wall หรือ Incline Push-up <b>3 × 8–12</b></li><li><span>02</span>Chair Squat <b>3 × 10</b></li><li><span>03</span>Dumbbell Row <b>3 × 10–12</b></li><li><span>04</span>Dumbbell Romanian Deadlift <b>3 × 10</b></li><li><span>05</span>Dumbbell Shoulder Press <b>3 × 8–10</b></li><li><span>06</span>Knee Plank <b>3 × 15–30 วิ.</b></li></ol><p class="info-note">พัก 60–90 วินาทีระหว่างเซต และหยุดหากเจ็บผิดปกติ เวียนศีรษะ หรือแน่นหน้าอก</p></article>
+        <article class="card"><div class="card-heading"><div><p class="eyebrow">บันทึกกิจกรรม</p><h3>การเดินวันนี้</h3></div><span class="pill">5K PLAN</span></div><form id="walkForm" class="form-grid"><label>ระยะทาง (กม.)<input id="walkKm" type="number" min="0" step=".01" inputmode="decimal"></label><label>เวลาที่ใช้ (นาที)<input id="walkMinutes" type="number" min="0" step="1" inputmode="numeric"></label><button class="primary-button full-span" type="submit">บันทึกการเดิน</button></form><p id="paceResult" class="note"></p></article>
+        <article class="card"><div class="card-heading"><div><p class="eyebrow">พฤหัสบดี / อาทิตย์</p><h3>Full Body พร้อมตัวช่วยนับ</h3></div><button id="startWorkout" class="small-primary" type="button">เริ่มฝึก</button></div><ol class="workout-list"><li><span>01</span>Wall หรือ Incline Push-up <b>3 × 8–12</b></li><li><span>02</span>Chair Squat <b>3 × 10</b></li><li><span>03</span>Dumbbell Row <b>3 × 10–12</b></li><li><span>04</span>Dumbbell Romanian Deadlift <b>3 × 10</b></li><li><span>05</span>Dumbbell Shoulder Press <b>3 × 8–10</b></li><li><span>06</span>Knee Plank <b>3 × 20 วิ.</b></li></ol><p class="info-note">พัก 75 วินาทีระหว่างเซต และหยุดหากเจ็บผิดปกติ เวียนศีรษะ หรือแน่นหน้าอก</p></article>
+        <article id="workoutCoach" class="coach-card hidden"><div class="coach-top"><div><p class="eyebrow">GUIDED WORKOUT</p><span id="workoutStep">ท่าที่ 1 จาก 6</span></div><button id="closeWorkout" type="button" aria-label="ปิดโหมดฝึก">×</button></div><h3 id="exerciseName"></h3><p id="exerciseGoal" class="coach-goal"></p><div class="set-dots" id="setDots"></div><div class="cadence-display"><span id="cadencePhase">พร้อมเมื่อคุณพร้อม</span><strong id="repCount">0</strong><small id="repUnit">ครั้ง</small></div><div class="counter-actions"><button id="minusRep" type="button">−</button><button id="cadenceButton" class="cadence-button" type="button">เริ่มจังหวะอัตโนมัติ</button><button id="plusRep" type="button">＋</button></div><button id="finishSet" class="primary-button" type="button">จบเซตนี้</button><div id="restPanel" class="rest-panel hidden"><p>พักก่อนเริ่มเซตถัดไป</p><strong id="restTime">75</strong><span>วินาที</span><button id="skipRest" class="secondary-button" type="button">ข้ามเวลาพัก</button></div></article>
       </section>
 
       <section id="health" class="screen" aria-labelledby="health-title">
@@ -58,11 +78,10 @@
       </section>
 
       <section id="sleep" class="screen" aria-labelledby="sleep-title">
-        <div class="page-heading"><p class="eyebrow">SLEEP & CPAP</p><h2 id="sleep-title">การนอน</h2><p>ติดตามเวลาใช้งาน CPAP และคุณภาพการนอนอย่างสม่ำเสมอ</p></div>
-        <article class="sleep-banner"><div><p class="eyebrow">ค่าก่อนเริ่มรักษา</p><strong>AHI 34</strong><span>ครั้ง/ชั่วโมง</span></div><p>บันทึกค่านี้ไว้เพื่อเปรียบเทียบกับ Residual AHI จากเครื่อง CPAP โดยไม่ปรับแรงดันด้วยตัวเอง</p></article>
-        <article class="card"><p class="eyebrow">บันทึกเมื่อคืน</p><h3>ข้อมูลจากการนอน</h3><form id="sleepForm" class="form-grid"><label>ใช้ CPAP (ชม.)<input id="cpapHours" type="number" min="0" max="24" step=".1" inputmode="decimal"></label><label>Residual AHI<input id="residual" type="number" min="0" step=".1" inputmode="decimal"></label><label>Leak<input id="leak" type="number" min="0" step=".1" inputmode="decimal"></label><label>เวลานอนรวม (ชม.)<input id="sleepHours" type="number" min="0" max="24" step=".1" inputmode="decimal"></label><button class="primary-button full-span" type="submit">บันทึกการนอน</button></form></article>
-        <article class="card"><p class="eyebrow">ก่อนเข้านอน</p><h3>เช็กลิสต์เตรียมตัว</h3><div id="sleepChecks" class="check-list"></div></article>
-        <p class="info-note outside">หากยังง่วงมากผิดปกติ มีอาการหายใจลำบาก หรือค่า AHI สูงต่อเนื่อง ควรติดต่อคลินิกหรือแพทย์ผู้ดูแล</p>
+        <div class="page-heading"><p class="eyebrow">SLEEP & CPAP</p><h2 id="sleep-title">การนอน</h2><p>บันทึกเฉพาะสิ่งที่สังเกตได้ง่ายจากการใช้งานจริง</p></div>
+        <article class="sleep-banner simple"><span>😴</span><div><h3 id="sleepSummary">ยังไม่มีข้อมูลเมื่อคืน</h3><p>ใช้เวลาที่ใส่เครื่องและเวลาตื่นเพื่อประมาณระยะเวลานอน</p></div></article>
+        <article class="card"><p class="eyebrow">บันทึกเมื่อคืน</p><h3>เวลาและอาการหลังตื่น</h3><form id="sleepForm" class="form-grid"><label>ใส่เครื่อง CPAP เวลา<input id="cpapStart" type="time"></label><label>ตื่นนอนเวลา<input id="wakeTime" type="time"></label><fieldset class="symptom-field full-span"><legend>ตื่นแล้วรู้สึกอย่างไร</legend><label><input type="checkbox" data-symptom="สดชื่น"> สดชื่น</label><label><input type="checkbox" data-symptom="ยังง่วง"> ยังง่วง</label><label><input type="checkbox" data-symptom="ปวดศีรษะ"> ปวดศีรษะ</label><label><input type="checkbox" data-symptom="ปากแห้ง"> ปากแห้ง</label><label><input type="checkbox" data-symptom="คัดจมูก"> คัดจมูก</label><label><input type="checkbox" data-symptom="มีรอยหน้ากาก"> มีรอยหน้ากาก</label></fieldset><label class="full-span">อาการหรือสิ่งที่สังเกตเพิ่มเติม<textarea id="morningNote" rows="3" placeholder="พิมพ์เพิ่มเติมได้ เช่น ตื่นกลางดึก 2 ครั้ง"></textarea></label><button class="primary-button full-span" type="submit">บันทึกการนอน</button></form></article>
+        <p class="info-note outside">หากยังง่วงมากผิดปกติ มีอาการหายใจลำบาก ปวดศีรษะรุนแรง หรือสงสัยว่าเครื่องทำงานไม่เหมาะสม ควรติดต่อคลินิกหรือแพทย์ผู้ดูแล</p>
       </section>
 
       <section id="settings" class="screen" aria-labelledby="settings-title">
@@ -76,8 +95,8 @@
 
     <nav class="bottom-nav" aria-label="เมนูหลัก">
       <button class="active" type="button" data-go="dashboard"><span>⌂</span>วันนี้</button>
-      <button type="button" data-go="training"><span>↗</span>เคลื่อนไหว</button>
-      <button class="center-action" type="button" data-go="health"><span>＋</span>บันทึก</button>
+      <button type="button" data-go="food"><span>⌑</span>อาหาร</button>
+      <button class="center-action" type="button" data-go="training"><span>↗</span>ออกกำลัง</button>
       <button type="button" data-go="sleep"><span>☾</span>การนอน</button>
       <button type="button" data-go="settings"><span>⚙</span>ตั้งค่า</button>
     </nav>
