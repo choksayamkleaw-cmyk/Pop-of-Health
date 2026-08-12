@@ -1,1 +1,17 @@
-{"name": "Health 2026", "short_name": "Health 2026", "start_url": ".", "display": "standalone", "background_color": "#f3f7f6", "theme_color": "#0f766e", "lang": "th", "icons": [{"src": "icon-192.png", "sizes": "192x192", "type": "image/png"}, {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"}]}
+{
+  "name": "Pop of Health",
+  "short_name": "Pop Health",
+  "description": "บันทึกสุขภาพ การออกกำลังกาย และการใช้ CPAP แบบส่วนตัว",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f5f5ee",
+  "theme_color": "#176f5d",
+  "lang": "th",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+  ]
+}

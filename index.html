@@ -1,48 +1,88 @@
 <!doctype html>
 <html lang="th">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0f766e"><meta name="description" content="Personal Health Dashboard">
-<link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="style.css"><title>Health 2026</title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#176f5d">
+  <meta name="description" content="Pop of Health — บันทึกสุขภาพ การออกกำลังกาย และการใช้ CPAP แบบส่วนตัว">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="stylesheet" href="style.css">
+  <title>Pop of Health</title>
 </head>
 <body>
-<header><div><small>PERSONAL HEALTH</small><h1>Health 2026</h1></div><button id="install" class="ghost hidden">ติดตั้ง</button></header>
-<main>
-<section id="dashboard" class="screen active">
- <div class="hero card"><div><small id="date"></small><h2>วันนี้ทำอะไรดี?</h2><p id="plan"></p></div><div class="ring"><b id="pct">0%</b><small>วันนี้</small></div></div>
- <div class="stats">
-  <div class="stat"><small>น้ำหนัก</small><b id="weightNow">85.0</b><span>kg</span></div>
-  <div class="stat"><small>เป้าหมาย</small><b>81–82</b><span>kg</span></div>
-  <div class="stat"><small>CPAP</small><b id="cpapNow">—</b><span>hr</span></div>
-  <div class="stat"><small>Residual AHI</small><b id="ahiNow">—</b><span>/hr</span></div>
- </div>
- <div class="card"><h3>☀️ วันนี้</h3><div id="checks"></div></div>
- <div class="card"><h3>📈 แนวโน้ม</h3><canvas id="chart" height="190"></canvas><p class="note">กราฟน้ำหนักจากข้อมูลที่บันทึกในเครื่อง</p></div>
-</section>
+  <div class="app-shell">
+    <header class="topbar">
+      <div><p class="eyebrow">POP OF HEALTH</p><h1>สุขภาพของฉัน</h1></div>
+      <button id="install" class="install-button hidden" type="button">ติดตั้งแอป</button>
+    </header>
 
-<section id="training" class="screen">
- <div class="card"><h2>🏃 Training</h2><p id="trainingText"></p><div class="progress"><i id="fiveKbar"></i></div><p><b>เป้าหมาย:</b> เดิน 5 km วันที่ 1 พ.ย. 2569</p></div>
- <div class="card"><h3>🏋️ Full Body — พฤหัส / อาทิตย์</h3><ol><li>Wall/Incline Push-up — 3×8–12</li><li>Chair Squat — 3×10</li><li>Dumbbell Row — 3×10–12</li><li>Dumbbell Romanian Deadlift — 3×10</li><li>Dumbbell Shoulder Press — 3×8–10</li><li>Knee Plank — 3×15–30 วินาที</li></ol><p class="note">พัก 60–90 วินาที ไม่ต้องเล่นจนหมดแรง</p></div>
- <div class="card"><h3>🚶 บันทึกการเดิน</h3><div class="grid2"><label>ระยะทาง (km)<input id="walkKm" type="number" step=".01"></label><label>Pace (นาที/km)<input id="pace" type="text" placeholder="10:00"></label><label>Avg HR<input id="hr" type="number"></label><label>ความเหนื่อย RPE<input id="rpe" type="number" min="1" max="10"></label></div><button id="saveWalk">บันทึก</button></div>
-</section>
+    <main>
+      <section id="dashboard" class="screen active" aria-labelledby="dashboard-title">
+        <div class="welcome-row">
+          <div><p id="date" class="eyebrow"></p><h2 id="dashboard-title">สวัสดีครับ 👋</h2></div>
+          <div class="profile-dot" aria-hidden="true">PH</div>
+        </div>
 
-<section id="health" class="screen">
- <div class="card"><h2>🧪 Health Dashboard</h2><div class="metrics" id="metrics"></div></div>
- <div class="card"><h3>⚖️ บันทึกวันนี้</h3><div class="grid2"><label>น้ำหนัก kg<input id="weight" type="number" step=".1"></label><label>รอบเอว cm<input id="waist" type="number" step=".1"></label><label>Fasting glucose<input id="glucose" type="number"></label><label>HbA1c %<input id="a1c" type="number" step=".1"></label></div><button id="saveHealth">บันทึกสุขภาพ</button></div>
- <div class="card"><h3>🩺 สิ่งที่ต้องติดตาม</h3><div id="medical"></div></div>
-</section>
+        <article class="hero-card">
+          <div class="hero-copy"><p class="hero-label"><i></i> ภาพรวมวันนี้</p><h3 id="heroTitle">มาเช็กอินสุขภาพกัน</h3><p id="plan"></p><button id="openQuickCheck" class="warm-button" type="button">+ บันทึกวันนี้</button></div>
+          <div class="score-ring" aria-label="คะแนนกิจวัตรวันนี้"><strong id="pct">0</strong><small>/100</small></div>
+        </article>
 
-<section id="sleep" class="screen">
- <div class="card"><h2>😴 Sleep + CPAP</h2><p><b>AHI ก่อนรักษา: 34/hr</b> — ระดับ severe OSA</p><div class="grid2"><label>ชั่วโมงใช้ CPAP<input id="cpapHours" type="number" step=".1"></label><label>Residual AHI<input id="residual" type="number" step=".1"></label><label>Leak (ถ้ามี)<input id="leak" type="number" step=".1"></label><label>ชั่วโมงนอนรวม<input id="sleepHours" type="number" step=".1"></label></div><button id="saveSleep">บันทึกการนอน</button></div>
- <div class="card"><h3>🌙 Checklist ก่อนนอน</h3><div id="sleepChecks"></div></div>
- <div class="card"><h3>📌 เป้าหมาย</h3><ul><li>นอน 7–8 ชั่วโมง</li><li>ใช้ CPAP ตลอดช่วงนอน</li><li>ติดตาม Residual AHI และ Leak จากเครื่อง</li><li>หากยังง่วงมากหรือ AHI สูงต่อเนื่อง ให้คุยคลินิก/แพทย์ ไม่ปรับแรงดันเองแบบสุ่ม</li></ul></div>
-</section>
+        <div class="section-heading"><div><p class="eyebrow">ข้อมูลล่าสุด</p><h3>ตัวชี้วัดสำคัญ</h3></div><button class="text-button" type="button" data-go="health">ดูทั้งหมด</button></div>
+        <div class="stats">
+          <article class="stat mint"><span class="stat-icon">⚖</span><small>น้ำหนัก</small><b id="weightNow">—</b><span>กก.</span></article>
+          <article class="stat lilac"><span class="stat-icon">☾</span><small>ใช้ CPAP</small><b id="cpapNow">—</b><span>ชม.</span></article>
+          <article class="stat peach"><span class="stat-icon">◉</span><small>Residual AHI</small><b id="ahiNow">—</b><span>ครั้ง/ชม.</span></article>
+          <article class="stat blue"><span class="stat-icon">◒</span><small>เดินล่าสุด</small><b id="walkNow">—</b><span>กม.</span></article>
+        </div>
 
-<section id="settings" class="screen">
- <div class="card"><h2>⚙️ ข้อมูล</h2><p>ข้อมูลเก็บในเครื่องด้วย Local Storage และไม่ส่งไปเซิร์ฟเวอร์จากแอปนี้</p><button id="export">ส่งออก JSON</button><button id="import" class="secondary">นำเข้า JSON</button><input id="file" type="file" accept="application/json" hidden><button id="wipe" class="danger">ลบข้อมูลทั้งหมด</button></div>
- <div class="card"><h3>🎯 เป้าหมายหลัก</h3><ul><li>ลดไขมัน/รอบเอวและดูแลตับ</li><li>รักษาและเพิ่มมวลกล้าม</li><li>ปรับ TG / LDL / glucose / uric acid</li><li>เดิน 5K วันที่ 1 พ.ย. 2569</li><li>นอนและใช้ CPAP อย่างสม่ำเสมอ</li></ul></div>
-</section>
-</main>
-<nav><button data-go="dashboard">🏠<span>วันนี้</span></button><button data-go="training">🏃<span>ซ้อม</span></button><button data-go="health">🧪<span>สุขภาพ</span></button><button data-go="sleep">😴<span>นอน</span></button><button data-go="settings">⚙️<span>ตั้งค่า</span></button></nav>
-<div id="toast"></div><script src="app.js"></script>
-</body></html>
+        <article class="card"><div class="card-heading"><div><p class="eyebrow">เช็กอินประจำวัน</p><h3>ดูแลตัวเองวันนี้</h3></div><span id="checkCount" class="pill">0/9</span></div><div id="checks" class="check-list"></div></article>
+        <article class="card"><div class="card-heading"><div><p class="eyebrow">แนวโน้ม</p><h3>น้ำหนัก 14 รายการล่าสุด</h3></div><button class="text-button" type="button" data-go="health">เพิ่มข้อมูล</button></div><canvas id="chart" height="180" aria-label="กราฟแนวโน้มน้ำหนัก"></canvas><p id="chartEmpty" class="empty-note">เริ่มบันทึกน้ำหนักเพื่อดูแนวโน้ม</p></article>
+      </section>
+
+      <section id="training" class="screen" aria-labelledby="training-title">
+        <div class="page-heading"><p class="eyebrow">MOVEMENT</p><h2 id="training-title">การเคลื่อนไหว</h2><p>ค่อย ๆ สร้างความแข็งแรงและระยะทาง โดยไม่ฝืนร่างกาย</p></div>
+        <article class="card accent-card"><span class="feature-icon">🏃</span><p class="eyebrow">แผนวันนี้</p><h3 id="trainingText"></h3><div class="progress"><i id="fiveKbar"></i></div><p class="note"><strong>เป้าหมาย:</strong> เดิน 5 กม. วันที่ 1 พฤศจิกายน 2569</p></article>
+        <article class="card"><div class="card-heading"><div><p class="eyebrow">บันทึกกิจกรรม</p><h3>การเดินวันนี้</h3></div><span class="pill">5K PLAN</span></div><form id="walkForm" class="form-grid"><label>ระยะทาง (กม.)<input id="walkKm" type="number" min="0" step=".01" inputmode="decimal"></label><label>Pace (นาที/กม.)<input id="pace" type="text" inputmode="decimal" placeholder="10:00"></label><label>ชีพจรเฉลี่ย<input id="hr" type="number" min="0" inputmode="numeric" placeholder="bpm"></label><label>ความเหนื่อย RPE<input id="rpe" type="number" min="1" max="10" inputmode="numeric" placeholder="1–10"></label><button class="primary-button full-span" type="submit">บันทึกการเดิน</button></form></article>
+        <article class="card"><p class="eyebrow">พฤหัสบดี / อาทิตย์</p><h3>Full Body แบบเริ่มต้น</h3><ol class="workout-list"><li><span>01</span>Wall หรือ Incline Push-up <b>3 × 8–12</b></li><li><span>02</span>Chair Squat <b>3 × 10</b></li><li><span>03</span>Dumbbell Row <b>3 × 10–12</b></li><li><span>04</span>Dumbbell Romanian Deadlift <b>3 × 10</b></li><li><span>05</span>Dumbbell Shoulder Press <b>3 × 8–10</b></li><li><span>06</span>Knee Plank <b>3 × 15–30 วิ.</b></li></ol><p class="info-note">พัก 60–90 วินาทีระหว่างเซต และหยุดหากเจ็บผิดปกติ เวียนศีรษะ หรือแน่นหน้าอก</p></article>
+      </section>
+
+      <section id="health" class="screen" aria-labelledby="health-title">
+        <div class="page-heading"><p class="eyebrow">HEALTH RECORD</p><h2 id="health-title">ข้อมูลสุขภาพ</h2><p>บันทึกข้อมูลตามวันที่ เพื่อดูความเปลี่ยนแปลงของตัวเอง</p></div>
+        <article class="card"><div class="card-heading"><div><p class="eyebrow">บันทึกวันนี้</p><h3>ค่าที่ติดตาม</h3></div><span class="pill" id="healthDate"></span></div><form id="healthForm" class="form-grid"><label>น้ำหนัก (กก.)<input id="weight" type="number" min="0" step=".1" inputmode="decimal"></label><label>รอบเอว (ซม.)<input id="waist" type="number" min="0" step=".1" inputmode="decimal"></label><label>Fasting glucose<input id="glucose" type="number" min="0" inputmode="numeric"></label><label>HbA1c (%)<input id="a1c" type="number" min="0" step=".1" inputmode="decimal"></label><button class="primary-button full-span" type="submit">บันทึกข้อมูลสุขภาพ</button></form></article>
+        <article class="card"><p class="eyebrow">ผลตรวจตั้งต้น</p><h3>ภาพรวมที่ต้องติดตาม</h3><div class="metrics" id="metrics"></div><p class="medical-note">ค่าผลตรวจและป้ายกำกับในหน้านี้เป็นบันทึกส่วนตัว ไม่ใช่การวินิจฉัย โปรดใช้ช่วงอ้างอิงจากใบตรวจและปรึกษาแพทย์ผู้ดูแล</p></article>
+        <article class="card"><div class="card-heading"><div><p class="eyebrow">นัดหมายครั้งถัดไป</p><h3>รายการคุยกับแพทย์</h3></div><span class="pill">CHECKLIST</span></div><div id="medical" class="check-list"></div></article>
+      </section>
+
+      <section id="sleep" class="screen" aria-labelledby="sleep-title">
+        <div class="page-heading"><p class="eyebrow">SLEEP & CPAP</p><h2 id="sleep-title">การนอน</h2><p>ติดตามเวลาใช้งาน CPAP และคุณภาพการนอนอย่างสม่ำเสมอ</p></div>
+        <article class="sleep-banner"><div><p class="eyebrow">ค่าก่อนเริ่มรักษา</p><strong>AHI 34</strong><span>ครั้ง/ชั่วโมง</span></div><p>บันทึกค่านี้ไว้เพื่อเปรียบเทียบกับ Residual AHI จากเครื่อง CPAP โดยไม่ปรับแรงดันด้วยตัวเอง</p></article>
+        <article class="card"><p class="eyebrow">บันทึกเมื่อคืน</p><h3>ข้อมูลจากการนอน</h3><form id="sleepForm" class="form-grid"><label>ใช้ CPAP (ชม.)<input id="cpapHours" type="number" min="0" max="24" step=".1" inputmode="decimal"></label><label>Residual AHI<input id="residual" type="number" min="0" step=".1" inputmode="decimal"></label><label>Leak<input id="leak" type="number" min="0" step=".1" inputmode="decimal"></label><label>เวลานอนรวม (ชม.)<input id="sleepHours" type="number" min="0" max="24" step=".1" inputmode="decimal"></label><button class="primary-button full-span" type="submit">บันทึกการนอน</button></form></article>
+        <article class="card"><p class="eyebrow">ก่อนเข้านอน</p><h3>เช็กลิสต์เตรียมตัว</h3><div id="sleepChecks" class="check-list"></div></article>
+        <p class="info-note outside">หากยังง่วงมากผิดปกติ มีอาการหายใจลำบาก หรือค่า AHI สูงต่อเนื่อง ควรติดต่อคลินิกหรือแพทย์ผู้ดูแล</p>
+      </section>
+
+      <section id="settings" class="screen" aria-labelledby="settings-title">
+        <div class="page-heading"><p class="eyebrow">PRIVACY & DATA</p><h2 id="settings-title">ข้อมูลและการตั้งค่า</h2><p>ข้อมูลอยู่ในเบราว์เซอร์ของอุปกรณ์นี้ และไม่ถูกส่งออกอัตโนมัติ</p></div>
+        <article class="privacy-card"><span>🔒</span><div><h3>เก็บข้อมูลในเครื่อง</h3><p>ควรส่งออกไฟล์สำรองเป็นครั้งคราว โดยเก็บไฟล์ไว้ในพื้นที่ที่คุณเชื่อถือ</p></div></article>
+        <article class="card action-stack"><button id="export" class="primary-button" type="button">ส่งออกไฟล์สำรอง JSON</button><button id="import" class="secondary-button" type="button">นำเข้าไฟล์สำรอง</button><input id="file" type="file" accept="application/json" hidden><button id="wipe" class="danger-button" type="button">ลบข้อมูลทั้งหมดในเครื่องนี้</button></article>
+        <article class="card"><p class="eyebrow">เป้าหมายหลัก</p><h3>สิ่งที่กำลังดูแล</h3><ul class="goal-list"><li>ลดไขมันและรอบเอว พร้อมดูแลสุขภาพตับ</li><li>รักษาและเพิ่มมวลกล้ามเนื้อ</li><li>ติดตามไขมันในเลือด น้ำตาล และกรดยูริก</li><li>เดิน 5K วันที่ 1 พฤศจิกายน 2569</li><li>นอนและใช้ CPAP อย่างสม่ำเสมอ</li></ul></article>
+        <p class="version">Pop of Health · ข้อมูลส่วนตัวบนอุปกรณ์</p>
+      </section>
+    </main>
+
+    <nav class="bottom-nav" aria-label="เมนูหลัก">
+      <button class="active" type="button" data-go="dashboard"><span>⌂</span>วันนี้</button>
+      <button type="button" data-go="training"><span>↗</span>เคลื่อนไหว</button>
+      <button class="center-action" type="button" data-go="health"><span>＋</span>บันทึก</button>
+      <button type="button" data-go="sleep"><span>☾</span>การนอน</button>
+      <button type="button" data-go="settings"><span>⚙</span>ตั้งค่า</button>
+    </nav>
+  </div>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script src="app.js"></script>
+</body>
+</html>
