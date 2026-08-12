@@ -32,6 +32,7 @@ state.days[dayKey] ??= {};
 state.med ??= {};
 state.nutritionGoals ??= { calories: 2000, protein: 110, carbs: 220, fat: 65, fiber: 25 };
 state.customFoods ??= [];
+state.recentFoodEntries ??= [];
 const day = state.days[dayKey];
 day.meals ??= {};
 
@@ -57,7 +58,7 @@ $("plan").textContent = plan;
 $("trainingText").textContent = plan;
 
 function updateDailyProgress() {
-  const foodDone = Object.values(day.meals || {}).some((meal) => meal.text || meal.skipped);
+  const foodDone = Object.values(day.meals || {}).some((meal) => (meal.items || []).length || meal.skipped);
   const sleepDone = Boolean(day.cpapStart && day.wakeTime);
   const movementDone = Boolean(day.walkKm || day.workoutCompleted);
   const completed = [foodDone, sleepDone, movementDone].filter(Boolean).length;
@@ -187,7 +188,7 @@ function parseFoodLine(rawLine) {
   else if (food.unit === "ml" && /ลิตร|\bl\b/.test(line)) scale = (amount * 1000) / food.basis;
   else scale = amount / food.basis;
   if (!Number.isFinite(scale) || scale <= 0 || scale > 100) return null;
-  return { name: food.name, amount, nutrients: food.n.map((value) => value * scale) };
+  return { name: food.name, amount, unit: food.unit, nutrients: food.n.map((value) => value * scale) };
 }
 
 function splitFoodEntries(text) {
@@ -206,29 +207,105 @@ function splitFoodEntries(text) {
 }
 
 const mealIds = ["breakfast", "lunch", "dinner", "snack"];
+const foodUnitLabels = { g: "กรัม", ml: "มล.", piece: "ชิ้น/ฟอง/ลูก", tbsp: "ช้อนโต๊ะ", scoop: "สกู๊ป" };
 mealIds.forEach((mealId) => {
   day.meals[mealId] ??= { text: "", skipped: false };
-  $(`meal-${mealId}`).value = day.meals[mealId].text || "";
+  day.meals[mealId].items ??= [];
+  day.meals[mealId].legacyUnknown ??= [];
+  if (!day.meals[mealId].items.length && day.meals[mealId].text) {
+    splitFoodEntries(day.meals[mealId].text).forEach((line) => {
+      const parsed = parseFoodLine(line);
+      if (parsed) day.meals[mealId].items.push({ name: parsed.name, amount: parsed.amount });
+      else day.meals[mealId].legacyUnknown.push(line);
+    });
+    day.meals[mealId].text = "";
+  }
   const skip = document.querySelector(`[data-skip="${mealId}"]`);
   skip.checked = Boolean(day.meals[mealId].skipped);
   const card = document.querySelector(`[data-meal-card="${mealId}"]`);
   card.classList.toggle("is-skipped", skip.checked);
   skip.addEventListener("change", () => {
-    day.meals[mealId].skipped = skip.checked; card.classList.toggle("is-skipped", skip.checked); saveMeals(); renderNutrition();
+    day.meals[mealId].skipped = skip.checked; card.classList.toggle("is-skipped", skip.checked); saveMeals(); renderMealItems(mealId); renderNutrition();
   });
 });
+saveState();
 $("ifDay").checked = Boolean(day.ifDay);
 $("ifDay").addEventListener("change", () => { day.ifDay = $("ifDay").checked; saveState(); renderNutrition(); });
+
+function foodByName(name) {
+  return activeFoodDatabase().find((food) => food.name === name);
+}
+
+function foodOptionMarkup() {
+  state.recentFoodEntries = state.recentFoodEntries.filter((entry) => foodByName(entry.name));
+  const recentOptions = state.recentFoodEntries.length ? `<optgroup label="เคยเพิ่มล่าสุด">${state.recentFoodEntries.map((entry, index) => `<option value="recent:${index}">${escapeHtml(entry.name)} · ${entry.amount} ${foodUnitLabels[foodByName(entry.name).unit]}</option>`).join("")}</optgroup>` : "";
+  const catalog = activeFoodDatabase().map((food) => `<option value="food:${encodeURIComponent(food.name)}">${escapeHtml(food.name)} · ต่อ ${food.basis} ${foodUnitLabels[food.unit]}</option>`).join("");
+  return `<option value="">— เลือกอาหาร —</option>${recentOptions}<optgroup label="อาหารทั้งหมด">${catalog}</optgroup>`;
+}
+
+function selectedFoodEntry(mealId) {
+  const select = $(`food-${mealId}`);
+  if (!select.value) return null;
+  if (select.value.startsWith("recent:")) return state.recentFoodEntries[Number(select.value.split(":")[1])] || null;
+  return { name: decodeURIComponent(select.value.slice(5)), amount: null };
+}
+
+function updateMealPicker(mealId) {
+  const selected = selectedFoodEntry(mealId);
+  const food = selected && foodByName(selected.name);
+  if (!food) { $(`unit-${mealId}`).textContent = "หน่วย"; return; }
+  $(`amount-${mealId}`).value = selected.amount ?? food.basis;
+  $(`unit-${mealId}`).textContent = foodUnitLabels[food.unit];
+}
+
+function renderMealPickers() {
+  mealIds.forEach((mealId) => {
+    $(`food-${mealId}`).innerHTML = foodOptionMarkup();
+    $(`food-${mealId}`).onchange = () => updateMealPicker(mealId);
+    renderMealItems(mealId);
+  });
+}
+
+function renderMealItems(mealId) {
+  const meal = day.meals[mealId];
+  const container = $(`items-${mealId}`);
+  container.innerHTML = meal.items.length ? meal.items.map((item, index) => {
+    const food = foodByName(item.name);
+    const unit = food ? foodUnitLabels[food.unit] : "หน่วย";
+    return `<div class="meal-item"><div><strong>${escapeHtml(item.name)}</strong><span>${item.amount} ${unit}</span></div><button type="button" data-remove-meal="${mealId}" data-index="${index}" aria-label="ลบ ${escapeHtml(item.name)}">×</button></div>`;
+  }).join("") : `<p class="meal-empty">ยังไม่มีรายการในมื้อนี้</p>`;
+  container.querySelectorAll("[data-remove-meal]").forEach((button) => button.addEventListener("click", () => {
+    meal.items.splice(Number(button.dataset.index), 1); saveMeals(); renderMealItems(mealId); renderNutrition();
+  }));
+}
+
+document.querySelectorAll("[data-add-meal]").forEach((button) => button.addEventListener("click", () => {
+  const mealId = button.dataset.addMeal;
+  const selected = selectedFoodEntry(mealId);
+  const food = selected && foodByName(selected.name);
+  const amount = Number($(`amount-${mealId}`).value);
+  if (!food || !Number.isFinite(amount) || amount <= 0) { toast("กรุณาเลือกอาหารและใส่ปริมาณ"); return; }
+  day.meals[mealId].items.push({ name: food.name, amount });
+  state.recentFoodEntries = [{ name: food.name, amount }, ...state.recentFoodEntries.filter((entry) => !(entry.name === food.name && Number(entry.amount) === amount))].slice(0, 10);
+  saveMeals(); renderMealPickers(); renderNutrition(); toast(`เพิ่ม ${food.name} แล้ว`);
+}));
 
 function calculateNutrition() {
   const totals = { calories: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 };
   const mealResults = {};
   const unknown = [];
   mealIds.forEach((mealId) => {
-    const meal = day.meals[mealId] || { text: "", skipped: false };
+    const meal = day.meals[mealId] || { items: [], skipped: false };
     const mealTotal = { calories: 0, protein: 0, carbs: 0, fat: 0, fiber: 0, count: 0 };
     if (!meal.skipped) {
-      splitFoodEntries(meal.text).forEach((line) => {
+      meal.items.forEach((item) => {
+        const food = foodByName(item.name);
+        if (!food) { unknown.push(item.name); return; }
+        const scale = Number(item.amount) / food.basis;
+        ["calories", "protein", "carbs", "fat", "fiber"].forEach((key, index) => { const value = food.n[index] * scale; mealTotal[key] += value; totals[key] += value; });
+        mealTotal.count += 1;
+      });
+      (meal.legacyUnknown || []).forEach((line) => {
         const parsed = parseFoodLine(line);
         if (!parsed) { unknown.push(line); return; }
         ["calories", "protein", "carbs", "fat", "fiber"].forEach((key, index) => { mealTotal[key] += parsed.nutrients[index]; totals[key] += parsed.nutrients[index]; });
@@ -241,8 +318,7 @@ function calculateNutrition() {
 }
 
 function saveMeals() {
-  mealIds.forEach((mealId) => { day.meals[mealId].text = $(`meal-${mealId}`).value.trim(); });
-  day.foodLog = mealIds.some((mealId) => day.meals[mealId].text || day.meals[mealId].skipped);
+  day.foodLog = mealIds.some((mealId) => day.meals[mealId].items.length || day.meals[mealId].skipped);
   saveState(); updateSummary(); updateDailyProgress();
 }
 
@@ -277,7 +353,7 @@ function openCustomFoodEditor(suggestedName = "") {
   setTimeout(() => $("customFoodName").focus(), 350);
 }
 $("openCustomFood").addEventListener("click", () => openCustomFoodEditor());
-$("mealForm").addEventListener("submit", (event) => { event.preventDefault(); saveMeals(); renderNutrition(); toast("คำนวณและบันทึกอาหารแล้ว"); });
+$("mealForm").addEventListener("submit", (event) => event.preventDefault());
 
 [["goalCalories", "calories"], ["goalProtein", "protein"], ["goalCarbs", "carbs"], ["goalFat", "fat"], ["goalFiber", "fiber"]].forEach(([id, key]) => { $(id).value = state.nutritionGoals[key]; });
 $("saveNutritionGoals").addEventListener("click", () => {
@@ -289,7 +365,7 @@ function renderCustomFoods() {
   const unitLabels = { g: "กรัม", ml: "มล.", piece: "ชิ้น/ฟอง/ลูก", tbsp: "ช้อนโต๊ะ", scoop: "สกู๊ป" };
   $("customFoodList").innerHTML = state.customFoods.length ? state.customFoods.map((food, index) => `<div class="custom-food-item"><div><strong>${escapeHtml(food.name)}</strong>${food.basis} ${unitLabels[food.unit]} = ${food.n[0]} kcal</div><button type="button" data-delete-food="${index}">ลบ</button></div>`).join("") : "";
   document.querySelectorAll("[data-delete-food]").forEach((button) => button.addEventListener("click", () => {
-    state.customFoods.splice(Number(button.dataset.deleteFood), 1); saveState(); renderCustomFoods(); renderNutrition();
+    state.customFoods.splice(Number(button.dataset.deleteFood), 1); saveState(); renderCustomFoods(); renderMealPickers(); renderNutrition();
   }));
 }
 
@@ -301,7 +377,7 @@ $("customFoodForm").addEventListener("submit", (event) => {
   const food = { name, basis, unit: $("customFoodUnit").value, n: [calories, nutrientValue("customFoodProtein"), nutrientValue("customFoodCarbs"), nutrientValue("customFoodFat"), nutrientValue("customFoodFiber")] };
   const existing = state.customFoods.findIndex((item) => item.name.toLowerCase() === name.toLowerCase());
   if (existing >= 0) state.customFoods[existing] = food; else state.customFoods.push(food);
-  saveState(); renderCustomFoods(); renderNutrition(); event.target.reset(); toast("เพิ่มอาหารของฉันแล้ว");
+  saveState(); renderCustomFoods(); renderMealPickers(); renderNutrition(); event.target.reset(); toast("เพิ่มอาหารของฉันแล้ว");
 });
 
 const baselineMetrics = [
@@ -433,4 +509,4 @@ window.addEventListener("appinstalled", () => toast("ติดตั้ง Pop o
 if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch((error) => console.warn("Service worker registration failed", error)));
 window.addEventListener("resize", drawWeightChart);
 
-renderSleepSummary(); renderCustomFoods(); renderNutrition(); updateSummary(); updateDailyProgress(); drawWeightChart();
+renderSleepSummary(); renderCustomFoods(); renderMealPickers(); renderNutrition(); updateSummary(); updateDailyProgress(); drawWeightChart();
