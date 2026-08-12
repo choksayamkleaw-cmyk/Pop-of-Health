@@ -33,6 +33,7 @@ state.med ??= {};
 state.nutritionGoals ??= { calories: 2000, protein: 110, carbs: 220, fat: 65, fiber: 25 };
 state.customFoods ??= [];
 state.recentFoodEntries ??= [];
+state.hiddenFoods ??= [];
 const day = state.days[dayKey];
 day.meals ??= {};
 
@@ -66,7 +67,7 @@ function updateDailyProgress() {
   $("heroTitle").textContent = completed === 3 ? "บันทึกครบทั้ง 3 หมวดแล้ว" : completed ? `บันทึกแล้ว ${completed} จาก 3 หมวด` : "เริ่มบันทึกวันนี้";
 }
 
-const savedFieldIds = ["weight", "waist", "walkKm", "walkMinutes", "cpapStart", "wakeTime", "morningNote"];
+const savedFieldIds = ["weight", "waist", "activityType", "walkKm", "walkMinutes", "activeCalories", "totalActivityCalories", "avgBpm", "steps", "activityPace", "cpapStart", "wakeTime", "morningNote"];
 savedFieldIds.forEach((id) => { if ($(id) && day[id] !== undefined && day[id] !== "") $(id).value = day[id]; });
 
 function latestValues() {
@@ -118,7 +119,40 @@ $("healthForm").addEventListener("submit", (event) => {
 });
 
 $("walkForm").addEventListener("submit", (event) => {
-  event.preventDefault(); captureFields(["walkKm", "walkMinutes"]); toast("บันทึกการเดินแล้ว");
+  event.preventDefault(); captureFields(["activityType", "walkKm", "walkMinutes", "activeCalories", "totalActivityCalories", "avgBpm", "steps", "activityPace"]); toast("บันทึกกิจกรรมแล้ว");
+});
+
+function parseActivityOcr(text) {
+  const clean = text.replace(/,/g, "").replace(/[|]/g, " ");
+  const distance = clean.match(/(\d+(?:\.\d+)?)\s*km/i)?.[1];
+  const duration = clean.match(/(\d{1,2}):(\d{2}):(\d{2})\s*(?:Time)?/i);
+  const active = clean.match(/(\d+)\s*kcal\s*(?:Active kcal|Active)/i)?.[1] || clean.match(/Active kcal\D*(\d+)/i)?.[1];
+  const total = clean.match(/(\d+)\s*kcal\s*(?:Total kcal|Total)/i)?.[1] || clean.match(/Total kcal\D*(\d+)/i)?.[1];
+  const bpm = clean.match(/(\d+)\s*BPM/i)?.[1];
+  const stepsMatch = clean.match(/(\d{3,6})\s*(?:Steps|ก้าว)/i)?.[1];
+  const pace = clean.match(/(\d{1,2})['’:](\d{2})["”]?\s*(?:Avg pace|pace)?/i);
+  return { distance, minutes: duration ? Math.round(((Number(duration[1]) * 60 + Number(duration[2]) + Number(duration[3]) / 60) * 100)) / 100 : null, active, total, bpm, steps: stepsMatch, pace: pace ? `${pace[1]}:${pace[2]}` : null };
+}
+
+$("activityPhoto").addEventListener("change", async (event) => {
+  const file = event.target.files?.[0]; if (!file) return;
+  if (!window.Tesseract) { $("ocrStatus").textContent = "โหลดตัวอ่านภาพไม่ได้ กรุณาตรวจอินเทอร์เน็ต"; return; }
+  try {
+    $("ocrStatus").textContent = "กำลังอ่านรูป… 0%";
+    const worker = await Tesseract.createWorker("eng", 1, { logger: (message) => { if (message.status === "recognizing text") $("ocrStatus").textContent = `กำลังอ่านรูป… ${Math.round(message.progress * 100)}%`; } });
+    const result = await worker.recognize(file); await worker.terminate();
+    const values = parseActivityOcr(result.data.text);
+    if (values.distance) $("walkKm").value = values.distance;
+    if (values.minutes) $("walkMinutes").value = values.minutes;
+    if (values.active) $("activeCalories").value = values.active;
+    if (values.total) $("totalActivityCalories").value = values.total;
+    if (values.bpm) $("avgBpm").value = values.bpm;
+    if (values.steps) $("steps").value = values.steps;
+    if (values.pace) $("activityPace").value = values.pace;
+    if (/running|run/i.test(result.data.text)) $("activityType").value = "วิ่ง"; else if (/walking|walk/i.test(result.data.text)) $("activityType").value = "เดิน";
+    const found = Object.values(values).filter(Boolean).length;
+    $("ocrStatus").textContent = found ? `อ่านได้ ${found} ค่า — กรุณาตรวจความถูกต้องก่อนบันทึก` : "อ่านตัวเลขไม่สำเร็จ กรุณากรอกเอง";
+  } catch (error) { console.error(error); $("ocrStatus").textContent = "อ่านรูปไม่สำเร็จ กรุณากรอกเอง"; }
 });
 
 document.querySelectorAll("[data-symptom]").forEach((input) => {
@@ -163,7 +197,17 @@ const builtInFoodDatabase = [
 
 function activeFoodDatabase() {
   const custom = state.customFoods.map((food) => ({ aliases: [food.name.toLowerCase()], name: food.name, basis: food.basis, unit: food.unit, n: food.n, custom: true }));
-  return [...custom, ...builtInFoodDatabase].sort((a, b) => Math.max(...b.aliases.map((x) => x.length)) - Math.max(...a.aliases.map((x) => x.length)));
+  return [...custom, ...builtInFoodDatabase].filter((food) => !state.hiddenFoods.includes(food.name)).sort((a, b) => Math.max(...b.aliases.map((x) => x.length)) - Math.max(...a.aliases.map((x) => x.length)));
+}
+
+function foodCategory(food) {
+  if (food.custom) return "อาหารของฉัน";
+  if (/นม|โยเกิร์ต|เวย์/.test(food.name)) return "นมและโปรตีนเสริม";
+  if (/ข้าว|ขนมปัง/.test(food.name)) return "ข้าวและแป้ง";
+  if (/กล้วย|แอปเปิล|อะโวคาโด/.test(food.name)) return "ผลไม้";
+  if (/ผัก/.test(food.name)) return "ผัก";
+  if (/น้ำมัน/.test(food.name)) return "ไขมันปรุงอาหาร";
+  return "เนื้อสัตว์ ไข่ และเต้าหู้";
 }
 
 const thaiDigits = { "๐": "0", "๑": "1", "๒": "2", "๓": "3", "๔": "4", "๕": "5", "๖": "6", "๗": "7", "๘": "8", "๙": "9" };
@@ -380,6 +424,28 @@ function renderCustomFoods() {
     state.customFoods.splice(Number(button.dataset.deleteFood), 1); saveState(); renderCustomFoods(); renderMealPickers(); renderNutrition();
   }));
 }
+
+let selectedFoodCategory = "ทั้งหมด";
+function renderFoodLibrary() {
+  const foods = activeFoodDatabase();
+  const categories = ["ทั้งหมด", ...new Set(foods.map(foodCategory))];
+  $("foodLibraryCategories").innerHTML = categories.map((category) => `<button type="button" class="${category === selectedFoodCategory ? "active" : ""}" data-food-category="${escapeHtml(category)}">${escapeHtml(category)}</button>`).join("");
+  document.querySelectorAll("[data-food-category]").forEach((button) => button.addEventListener("click", () => { selectedFoodCategory = button.dataset.foodCategory; renderFoodLibrary(); }));
+  const query = $("foodLibrarySearch").value.trim().toLowerCase();
+  const visible = foods.filter((food) => (selectedFoodCategory === "ทั้งหมด" || foodCategory(food) === selectedFoodCategory) && food.name.toLowerCase().includes(query));
+  $("foodLibraryList").innerHTML = visible.length ? visible.map((food) => `<article class="library-food"><div><span>${escapeHtml(foodCategory(food))}</span><strong>${escapeHtml(food.name)}</strong><small>ต่อ ${food.basis} ${foodUnitLabels[food.unit]} · ${food.n[0]} kcal · โปรตีน ${food.n[1]} ก.</small></div><div><button type="button" data-library-info="${encodeURIComponent(food.name)}">ดูครบ</button><button class="delete-library-food" type="button" data-library-delete="${encodeURIComponent(food.name)}">${food.custom ? "ลบ" : "ซ่อน"}</button></div></article>`).join("") : `<p class="meal-empty">ไม่พบอาหารในหมวดนี้</p>`;
+  document.querySelectorAll("[data-library-info]").forEach((button) => button.addEventListener("click", () => { const food = foodByName(decodeURIComponent(button.dataset.libraryInfo)); showNutritionInfo({ name: food.name, amount: food.basis }); }));
+  document.querySelectorAll("[data-library-delete]").forEach((button) => button.addEventListener("click", () => {
+    const name = decodeURIComponent(button.dataset.libraryDelete); const customIndex = state.customFoods.findIndex((food) => food.name === name);
+    if (!confirm(`${customIndex >= 0 ? "ลบ" : "ซ่อน"} ${name} จากคลังอาหาร?`)) return;
+    if (customIndex >= 0) state.customFoods.splice(customIndex, 1); else state.hiddenFoods.push(name);
+    saveState(); renderCustomFoods(); renderMealPickers(); renderFoodLibrary(); renderNutrition();
+  }));
+}
+
+$("openFoodLibrary").addEventListener("click", () => { renderFoodLibrary(); $("foodLibraryDialog").showModal(); });
+$("foodLibrarySearch").addEventListener("input", renderFoodLibrary);
+$("libraryAddFood").addEventListener("click", () => { $("foodLibraryDialog").close(); openCustomFoodEditor(); });
 
 $("customFoodForm").addEventListener("submit", (event) => {
   event.preventDefault();
