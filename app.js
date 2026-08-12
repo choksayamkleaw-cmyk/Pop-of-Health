@@ -65,7 +65,7 @@ function updateDailyProgress() {
   $("heroTitle").textContent = completed === 3 ? "บันทึกครบทั้ง 3 หมวดแล้ว" : completed ? `บันทึกแล้ว ${completed} จาก 3 หมวด` : "เริ่มบันทึกวันนี้";
 }
 
-const savedFieldIds = ["weight", "waist", "glucose", "a1c", "walkKm", "walkMinutes", "cpapStart", "wakeTime", "morningNote"];
+const savedFieldIds = ["weight", "waist", "walkKm", "walkMinutes", "cpapStart", "wakeTime", "morningNote"];
 savedFieldIds.forEach((id) => { if ($(id) && day[id] !== undefined && day[id] !== "") $(id).value = day[id]; });
 
 function latestValues() {
@@ -113,7 +113,7 @@ function captureFields(ids) {
 }
 
 $("healthForm").addEventListener("submit", (event) => {
-  event.preventDefault(); captureFields(["weight", "waist", "glucose", "a1c"]); drawWeightChart(); toast("บันทึกข้อมูลสุขภาพแล้ว");
+  event.preventDefault(); captureFields(["weight", "waist"]); drawWeightChart(); toast("บันทึกน้ำหนักและรอบเอวแล้ว");
 });
 
 $("walkForm").addEventListener("submit", (event) => {
