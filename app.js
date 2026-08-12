@@ -31,6 +31,7 @@ state.days ??= {};
 state.days[dayKey] ??= {};
 state.med ??= {};
 state.nutritionGoals ??= { calories: 2000, protein: 110, carbs: 220, fat: 65, fiber: 25 };
+state.customFoods ??= [];
 const day = state.days[dayKey];
 day.meals ??= {};
 
@@ -156,8 +157,8 @@ function renderSleepSummary() {
 }
 
 // Nutrition values are approximate typical values per stated base portion.
-const foodDatabase = [
-  { aliases: ["เนื้อทอด"], name: "เนื้อทอด", basis: 100, unit: "g", n: [250, 26, 0, 17, 0] },
+const builtInFoodDatabase = [
+  { aliases: ["เนื้อสไลด์", "เนื้อวัว", "เนื้อทอด", "เนื้อ"], name: "เนื้อวัวสุก", basis: 100, unit: "g", n: [250, 26, 0, 17, 0] },
   { aliases: ["อกไก่", "ไก่ย่าง", "ไก่ต้ม"], name: "อกไก่สุก", basis: 100, unit: "g", n: [165, 31, 0, 3.6, 0] },
   { aliases: ["หมูไม่ติดมัน", "หมูย่าง", "หมูต้ม"], name: "เนื้อหมูสุก", basis: 100, unit: "g", n: [242, 27, 0, 14, 0] },
   { aliases: ["นมโอ๊ต", "oat milk"], name: "นมโอ๊ต", basis: 100, unit: "ml", n: [45, 1, 6.7, 1.5, .8] },
@@ -174,22 +175,36 @@ const foodDatabase = [
   { aliases: ["โยเกิร์ต"], name: "โยเกิร์ตธรรมชาติ", basis: 100, unit: "g", n: [63, 5.3, 7, 1.6, 0] },
   { aliases: ["นมวัว", "นมสด", "นม"], name: "นม", basis: 100, unit: "ml", n: [61, 3.2, 4.8, 3.3, 0] },
   { aliases: ["น้ำมัน"], name: "น้ำมันปรุงอาหาร", basis: 1, unit: "tbsp", n: [119, 0, 0, 13.5, 0] },
-].sort((a, b) => Math.max(...b.aliases.map((x) => x.length)) - Math.max(...a.aliases.map((x) => x.length)));
+  { aliases: ["อะโวคาโด", "อโวคาโด", "avocado"], name: "อะโวคาโด", basis: 100, unit: "g", n: [160, 2, 8.5, 14.7, 6.7] },
+];
+
+function activeFoodDatabase() {
+  const custom = state.customFoods.map((food) => ({ aliases: [food.name.toLowerCase()], name: food.name, basis: food.basis, unit: food.unit, n: food.n, custom: true }));
+  return [...custom, ...builtInFoodDatabase].sort((a, b) => Math.max(...b.aliases.map((x) => x.length)) - Math.max(...a.aliases.map((x) => x.length)));
+}
 
 const thaiDigits = { "๐": "0", "๑": "1", "๒": "2", "๓": "3", "๔": "4", "๕": "5", "๖": "6", "๗": "7", "๘": "8", "๙": "9" };
 function normalizeFoodText(text) { return text.toLowerCase().replace(/[๐-๙]/g, (digit) => thaiDigits[digit]).trim(); }
 
 function parseFoodLine(rawLine) {
   const line = normalizeFoodText(rawLine);
-  const food = foodDatabase.find((entry) => entry.aliases.some((alias) => line.includes(alias)));
+  const food = activeFoodDatabase().find((entry) => entry.aliases.some((alias) => line.includes(alias)) && !(entry.name === "น้ำมันปรุงอาหาร" && /ไร้\s*น้ำมัน|ไม่ใส่\s*น้ำมัน/.test(line)));
   if (!food) return null;
   const amountMatch = line.match(/(\d+(?:\.\d+)?)/);
   let amount = amountMatch ? Number(amountMatch[1]) : food.basis;
   let scale;
+  const hasGram = /กรัม|\bg\b/.test(line); const hasMl = /มล|มิลลิลิตร|\bml\b/.test(line);
+  const hasPiece = /ฟอง|ลูก|ชิ้น|แผ่น/.test(line); const hasTbsp = /ช้อนโต๊ะ|tbsp/.test(line); const hasScoop = /สกู๊ป|scoop/.test(line);
+  if (food.unit === "tbsp" && !hasTbsp) return null;
+  if (food.unit === "scoop" && !hasScoop && amountMatch) return null;
+  if (food.unit === "piece" && (hasGram || hasMl || hasTbsp)) return null;
+  if (food.unit === "g" && (hasMl || hasTbsp || hasScoop)) return null;
+  if (food.unit === "ml" && (hasGram || hasPiece || hasTbsp)) return null;
   if (food.unit === "g" && /ทัพพี/.test(line)) scale = (amount * 80) / food.basis;
   else if (food.unit === "g" && /กิโล|\bkg\b/.test(line)) scale = (amount * 1000) / food.basis;
   else if (food.unit === "ml" && /ลิตร|\bl\b/.test(line)) scale = (amount * 1000) / food.basis;
   else scale = amount / food.basis;
+  if (!Number.isFinite(scale) || scale <= 0 || scale > 100) return null;
   return { name: food.name, amount, nutrients: food.n.map((value) => value * scale) };
 }
 
@@ -198,7 +213,7 @@ function splitFoodEntries(text) {
     const part = normalizeFoodText(rawPart);
     if (!part) return [];
     const matches = [];
-    foodDatabase.forEach((food) => food.aliases.forEach((alias) => {
+    activeFoodDatabase().filter((food) => !(food.name === "น้ำมันปรุงอาหาร" && /ไร้\s*น้ำมัน|ไม่ใส่\s*น้ำมัน/.test(part))).forEach((food) => food.aliases.forEach((alias) => {
       const index = part.indexOf(alias);
       if (index >= 0) matches.push({ index, length: alias.length });
     }));
@@ -278,6 +293,25 @@ $("mealForm").addEventListener("submit", (event) => { event.preventDefault(); sa
 $("saveNutritionGoals").addEventListener("click", () => {
   [["goalCalories", "calories"], ["goalProtein", "protein"], ["goalCarbs", "carbs"], ["goalFat", "fat"], ["goalFiber", "fiber"]].forEach(([id, key]) => { state.nutritionGoals[key] = Math.max(0, Number($(id).value) || 0); });
   saveState(); renderNutrition(); toast("บันทึกเป้าหมายสารอาหารแล้ว");
+});
+
+function renderCustomFoods() {
+  const unitLabels = { g: "กรัม", ml: "มล.", piece: "ชิ้น/ฟอง/ลูก", tbsp: "ช้อนโต๊ะ", scoop: "สกู๊ป" };
+  $("customFoodList").innerHTML = state.customFoods.length ? state.customFoods.map((food, index) => `<div class="custom-food-item"><div><strong>${escapeHtml(food.name)}</strong>${food.basis} ${unitLabels[food.unit]} = ${food.n[0]} kcal</div><button type="button" data-delete-food="${index}">ลบ</button></div>`).join("") : "";
+  document.querySelectorAll("[data-delete-food]").forEach((button) => button.addEventListener("click", () => {
+    state.customFoods.splice(Number(button.dataset.deleteFood), 1); saveState(); renderCustomFoods(); renderNutrition();
+  }));
+}
+
+$("customFoodForm").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const name = $("customFoodName").value.trim(); const basis = Number($("customFoodAmount").value); const calories = Number($("customFoodCalories").value);
+  if (!name || !Number.isFinite(basis) || basis <= 0 || !Number.isFinite(calories) || calories < 0) { toast("กรุณาใส่ชื่อ ปริมาณ และ kcal ให้ถูกต้อง"); return; }
+  const nutrientValue = (id) => { const value = Number($(id).value); return Number.isFinite(value) && value >= 0 ? value : 0; };
+  const food = { name, basis, unit: $("customFoodUnit").value, n: [calories, nutrientValue("customFoodProtein"), nutrientValue("customFoodCarbs"), nutrientValue("customFoodFat"), nutrientValue("customFoodFiber")] };
+  const existing = state.customFoods.findIndex((item) => item.name.toLowerCase() === name.toLowerCase());
+  if (existing >= 0) state.customFoods[existing] = food; else state.customFoods.push(food);
+  saveState(); renderCustomFoods(); renderNutrition(); event.target.reset(); toast("เพิ่มอาหารของฉันแล้ว");
 });
 
 const baselineMetrics = [
@@ -410,4 +444,4 @@ window.addEventListener("appinstalled", () => toast("ติดตั้ง Pop o
 if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch((error) => console.warn("Service worker registration failed", error)));
 window.addEventListener("resize", drawWeightChart);
 
-renderDailyChecks(); renderSleepSummary(); renderNutrition(); updateSummary(); drawWeightChart();
+renderDailyChecks(); renderSleepSummary(); renderCustomFoods(); renderNutrition(); updateSummary(); drawWeightChart();
