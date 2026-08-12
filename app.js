@@ -34,6 +34,7 @@ state.nutritionGoals ??= { calories: 2000, protein: 110, carbs: 220, fat: 65, fi
 state.customFoods ??= [];
 state.recentFoodEntries ??= [];
 state.hiddenFoods ??= [];
+state.foodOverrides ??= {};
 const day = state.days[dayKey];
 day.meals ??= {};
 
@@ -195,9 +196,17 @@ const builtInFoodDatabase = [
   { aliases: ["อะโวคาโด", "อโวคาโด", "avocado"], name: "อะโวคาโด", basis: 100, unit: "g", n: [160, 2, 8.5, 14.7, 6.7] },
 ];
 
-function activeFoodDatabase() {
+function allFoodDatabase() {
   const custom = state.customFoods.map((food) => ({ aliases: [food.name.toLowerCase()], name: food.name, basis: food.basis, unit: food.unit, n: food.n, custom: true }));
-  return [...custom, ...builtInFoodDatabase].filter((food) => !state.hiddenFoods.includes(food.name)).sort((a, b) => Math.max(...b.aliases.map((x) => x.length)) - Math.max(...a.aliases.map((x) => x.length)));
+  const builtIn = builtInFoodDatabase.map((food) => {
+    const override = state.foodOverrides[food.name];
+    return override ? { ...food, basis: override.basis, unit: override.unit, n: override.n, overridden: true } : food;
+  });
+  return [...custom, ...builtIn].sort((a, b) => Math.max(...b.aliases.map((x) => x.length)) - Math.max(...a.aliases.map((x) => x.length)));
+}
+
+function activeFoodDatabase() {
+  return allFoodDatabase().filter((food) => !state.hiddenFoods.includes(food.name));
 }
 
 function foodCategory(food) {
@@ -251,7 +260,7 @@ function splitFoodEntries(text) {
 }
 
 const mealIds = ["breakfast", "lunch", "dinner", "snack"];
-const foodUnitLabels = { g: "กรัม", ml: "มล.", piece: "ชิ้น/ฟอง/ลูก", tbsp: "ช้อนโต๊ะ", scoop: "สกู๊ป" };
+const foodUnitLabels = { g: "กรัม", ml: "มล.", piece: "ชิ้น/ฟอง/ลูก", slice: "แผ่น", tbsp: "ช้อนโต๊ะ", scoop: "สกู๊ป" };
 mealIds.forEach((mealId) => {
   day.meals[mealId] ??= { text: "", skipped: false };
   day.meals[mealId].items ??= [];
@@ -277,11 +286,15 @@ $("ifDay").checked = Boolean(day.ifDay);
 $("ifDay").addEventListener("change", () => { day.ifDay = $("ifDay").checked; saveState(); renderNutrition(); });
 
 function foodByName(name) {
+  return allFoodDatabase().find((food) => food.name === name);
+}
+
+function activeFoodByName(name) {
   return activeFoodDatabase().find((food) => food.name === name);
 }
 
 function foodOptionMarkup() {
-  state.recentFoodEntries = state.recentFoodEntries.filter((entry) => foodByName(entry.name));
+  state.recentFoodEntries = state.recentFoodEntries.filter((entry) => activeFoodByName(entry.name));
   const recentOptions = state.recentFoodEntries.length ? `<optgroup label="เคยเพิ่มล่าสุด">${state.recentFoodEntries.map((entry, index) => `<option value="recent:${index}">${escapeHtml(entry.name)} · ${entry.amount} ${foodUnitLabels[foodByName(entry.name).unit]}</option>`).join("")}</optgroup>` : "";
   const catalog = activeFoodDatabase().map((food) => `<option value="food:${encodeURIComponent(food.name)}">${escapeHtml(food.name)} · ต่อ ${food.basis} ${foodUnitLabels[food.unit]}</option>`).join("");
   return `<option value="">— เลือกอาหาร —</option>${recentOptions}<optgroup label="อาหารทั้งหมด">${catalog}</optgroup><option value="new-food">＋ เพิ่มอาหารใหม่…</option>`;
@@ -325,8 +338,8 @@ function renderMealItems(mealId) {
   container.querySelectorAll("[data-info-meal]").forEach((button) => button.addEventListener("click", () => showNutritionInfo(meal.items[Number(button.dataset.index)])));
 }
 
-function showNutritionInfo(item) {
-  const food = foodByName(item.name); if (!food) return;
+function showNutritionInfo(item, suppliedFood = null) {
+  const food = suppliedFood || foodByName(item.name); if (!food) return;
   const scale = Number(item.amount) / food.basis;
   const values = food.n.map((value) => Math.round(value * scale * 10) / 10);
   $("nutritionDialogTitle").textContent = food.name;
@@ -403,11 +416,32 @@ function renderNutrition() {
 
 function escapeHtml(text) { const div = document.createElement("div"); div.textContent = text; return div.innerHTML; }
 let customFoodTargetMeal = null;
+let editingFoodOriginalName = null;
 function openCustomFoodEditor(suggestedName = "", mealId = null) {
+  $("customFoodForm").reset();
   customFoodTargetMeal = mealId;
+  editingFoodOriginalName = null;
+  $("customFoodName").disabled = false;
+  $("customFoodDialogTitle").textContent = "เพิ่มอาหารและ kcal ของฉัน";
+  $("customFoodSubmit").textContent = mealId ? "บันทึกอาหารและเลือกในมื้อนี้" : "บันทึกอาหาร";
   if (suggestedName) $("customFoodName").value = suggestedName.replace(/\d+(?:\.\d+)?\s*(กรัม|มล\.?|ฟอง|ลูก|ชิ้น|แผ่น).*$/i, "").trim();
   $("customFoodDialog").showModal();
   setTimeout(() => $("customFoodName").focus(), 100);
+}
+
+function editFood(food) {
+  customFoodTargetMeal = null;
+  editingFoodOriginalName = food.name;
+  $("customFoodForm").reset();
+  $("customFoodName").value = food.name;
+  $("customFoodName").disabled = true;
+  $("customFoodAmount").value = food.basis;
+  $("customFoodUnit").value = food.unit;
+  ["customFoodCalories", "customFoodProtein", "customFoodCarbs", "customFoodFat", "customFoodFiber"].forEach((id, index) => { $(id).value = food.n[index]; });
+  $("customFoodDialogTitle").textContent = `แก้ไขสารอาหาร · ${food.name}`;
+  $("customFoodSubmit").textContent = "บันทึกค่าที่แก้ไข";
+  $("customFoodDialog").showModal();
+  setTimeout(() => $("customFoodAmount").focus(), 100);
 }
 $("mealForm").addEventListener("submit", (event) => event.preventDefault());
 
@@ -418,33 +452,48 @@ $("saveNutritionGoals").addEventListener("click", () => {
 });
 
 function renderCustomFoods() {
-  const unitLabels = { g: "กรัม", ml: "มล.", piece: "ชิ้น/ฟอง/ลูก", tbsp: "ช้อนโต๊ะ", scoop: "สกู๊ป" };
-  $("customFoodList").innerHTML = state.customFoods.length ? state.customFoods.map((food, index) => `<div class="custom-food-item"><div><strong>${escapeHtml(food.name)}</strong>${food.basis} ${unitLabels[food.unit]} = ${food.n[0]} kcal</div><button type="button" data-delete-food="${index}">ลบ</button></div>`).join("") : "";
+  $("customFoodList").innerHTML = state.customFoods.length ? state.customFoods.map((food, index) => `<div class="custom-food-item"><div><strong>${escapeHtml(food.name)}</strong>${food.basis} ${foodUnitLabels[food.unit]} = ${food.n[0]} kcal</div><button type="button" data-delete-food="${index}">ลบ</button></div>`).join("") : "";
   document.querySelectorAll("[data-delete-food]").forEach((button) => button.addEventListener("click", () => {
     state.customFoods.splice(Number(button.dataset.deleteFood), 1); saveState(); renderCustomFoods(); renderMealPickers(); renderNutrition();
   }));
 }
 
 let selectedFoodCategory = "ทั้งหมด";
+let showingHiddenFoods = false;
 function renderFoodLibrary() {
-  const foods = activeFoodDatabase();
+  const foods = showingHiddenFoods ? allFoodDatabase().filter((food) => state.hiddenFoods.includes(food.name)) : activeFoodDatabase();
+  $("hiddenFoodCount").textContent = state.hiddenFoods.length;
+  $("toggleHiddenFoods").classList.toggle("active", showingHiddenFoods);
+  $("toggleHiddenFoods").firstChild.textContent = showingHiddenFoods ? "กลับคลังอาหาร " : "รายการที่ซ่อน ";
   const categories = ["ทั้งหมด", ...new Set(foods.map(foodCategory))];
+  if (!categories.includes(selectedFoodCategory)) selectedFoodCategory = "ทั้งหมด";
   $("foodLibraryCategories").innerHTML = categories.map((category) => `<button type="button" class="${category === selectedFoodCategory ? "active" : ""}" data-food-category="${escapeHtml(category)}">${escapeHtml(category)}</button>`).join("");
   document.querySelectorAll("[data-food-category]").forEach((button) => button.addEventListener("click", () => { selectedFoodCategory = button.dataset.foodCategory; renderFoodLibrary(); }));
   const query = $("foodLibrarySearch").value.trim().toLowerCase();
   const visible = foods.filter((food) => (selectedFoodCategory === "ทั้งหมด" || foodCategory(food) === selectedFoodCategory) && food.name.toLowerCase().includes(query));
-  $("foodLibraryList").innerHTML = visible.length ? visible.map((food) => `<article class="library-food"><div><span>${escapeHtml(foodCategory(food))}</span><strong>${escapeHtml(food.name)}</strong><small>ต่อ ${food.basis} ${foodUnitLabels[food.unit]} · ${food.n[0]} kcal · โปรตีน ${food.n[1]} ก.</small></div><div><button type="button" data-library-info="${encodeURIComponent(food.name)}">ดูครบ</button><button class="delete-library-food" type="button" data-library-delete="${encodeURIComponent(food.name)}">${food.custom ? "ลบ" : "ซ่อน"}</button></div></article>`).join("") : `<p class="meal-empty">ไม่พบอาหารในหมวดนี้</p>`;
-  document.querySelectorAll("[data-library-info]").forEach((button) => button.addEventListener("click", () => { const food = foodByName(decodeURIComponent(button.dataset.libraryInfo)); showNutritionInfo({ name: food.name, amount: food.basis }); }));
+  $("foodLibraryList").innerHTML = visible.length ? visible.map((food) => `<article class="library-food"><div><span>${escapeHtml(foodCategory(food))}${food.overridden ? " · ปรับแล้ว" : ""}</span><strong>${escapeHtml(food.name)}</strong><small>ต่อ ${food.basis} ${foodUnitLabels[food.unit]} · ${food.n[0]} kcal · โปรตีน ${food.n[1]} ก.</small></div><div><button type="button" data-library-info="${encodeURIComponent(food.name)}">ดูครบ</button><button type="button" data-library-edit="${encodeURIComponent(food.name)}">แก้ไข</button>${food.overridden ? `<button type="button" data-library-reset="${encodeURIComponent(food.name)}">ค่าเดิม</button>` : ""}<button class="${showingHiddenFoods ? "restore-library-food" : "delete-library-food"}" type="button" ${showingHiddenFoods ? "data-library-restore" : "data-library-delete"}="${encodeURIComponent(food.name)}">${showingHiddenFoods ? "นำกลับ" : food.custom ? "ลบ" : "ซ่อน"}</button></div></article>`).join("") : `<p class="meal-empty">${showingHiddenFoods ? "ไม่มีรายการที่ซ่อน" : "ไม่พบอาหารในหมวดนี้"}</p>`;
+  document.querySelectorAll("[data-library-info]").forEach((button) => button.addEventListener("click", () => { const food = foodByName(decodeURIComponent(button.dataset.libraryInfo)); showNutritionInfo({ name: food.name, amount: food.basis }, food); }));
+  document.querySelectorAll("[data-library-edit]").forEach((button) => button.addEventListener("click", () => { const food = foodByName(decodeURIComponent(button.dataset.libraryEdit)); $("foodLibraryDialog").close(); editFood(food); }));
+  document.querySelectorAll("[data-library-reset]").forEach((button) => button.addEventListener("click", () => {
+    const name = decodeURIComponent(button.dataset.libraryReset); delete state.foodOverrides[name];
+    saveState(); renderMealPickers(); renderFoodLibrary(); renderNutrition(); toast(`คืนค่าเดิมของ ${name} แล้ว`);
+  }));
+  document.querySelectorAll("[data-library-restore]").forEach((button) => button.addEventListener("click", () => {
+    const name = decodeURIComponent(button.dataset.libraryRestore);
+    state.hiddenFoods = state.hiddenFoods.filter((foodName) => foodName !== name);
+    saveState(); renderMealPickers(); renderFoodLibrary(); renderNutrition(); toast(`นำ ${name} กลับมาแล้ว`);
+  }));
   document.querySelectorAll("[data-library-delete]").forEach((button) => button.addEventListener("click", () => {
     const name = decodeURIComponent(button.dataset.libraryDelete); const customIndex = state.customFoods.findIndex((food) => food.name === name);
     if (!confirm(`${customIndex >= 0 ? "ลบ" : "ซ่อน"} ${name} จากคลังอาหาร?`)) return;
-    if (customIndex >= 0) state.customFoods.splice(customIndex, 1); else state.hiddenFoods.push(name);
+    if (customIndex >= 0) state.customFoods.splice(customIndex, 1); else if (!state.hiddenFoods.includes(name)) state.hiddenFoods.push(name);
     saveState(); renderCustomFoods(); renderMealPickers(); renderFoodLibrary(); renderNutrition();
   }));
 }
 
 $("openFoodLibrary").addEventListener("click", () => { renderFoodLibrary(); $("foodLibraryDialog").showModal(); });
 $("foodLibrarySearch").addEventListener("input", renderFoodLibrary);
+$("toggleHiddenFoods").addEventListener("click", () => { showingHiddenFoods = !showingHiddenFoods; selectedFoodCategory = "ทั้งหมด"; renderFoodLibrary(); });
 $("libraryAddFood").addEventListener("click", () => { $("foodLibraryDialog").close(); openCustomFoodEditor(); });
 
 $("customFoodForm").addEventListener("submit", (event) => {
@@ -453,15 +502,20 @@ $("customFoodForm").addEventListener("submit", (event) => {
   if (!name || !Number.isFinite(basis) || basis <= 0 || !Number.isFinite(calories) || calories < 0) { toast("กรุณาใส่ชื่อ ปริมาณ และ kcal ให้ถูกต้อง"); return; }
   const nutrientValue = (id) => { const value = Number($(id).value); return Number.isFinite(value) && value >= 0 ? value : 0; };
   const food = { name, basis, unit: $("customFoodUnit").value, n: [calories, nutrientValue("customFoodProtein"), nutrientValue("customFoodCarbs"), nutrientValue("customFoodFat"), nutrientValue("customFoodFiber")] };
-  const existing = state.customFoods.findIndex((item) => item.name.toLowerCase() === name.toLowerCase());
-  if (existing >= 0) state.customFoods[existing] = food; else state.customFoods.push(food);
+  const builtIn = editingFoodOriginalName && builtInFoodDatabase.some((item) => item.name === editingFoodOriginalName);
+  const existing = state.customFoods.findIndex((item) => item.name.toLowerCase() === (editingFoodOriginalName || name).toLowerCase());
+  if (builtIn) state.foodOverrides[editingFoodOriginalName] = { basis: food.basis, unit: food.unit, n: food.n };
+  else if (existing >= 0) state.customFoods[existing] = food;
+  else state.customFoods.push(food);
   saveState(); renderCustomFoods(); renderMealPickers(); renderNutrition(); event.target.reset();
   if (customFoodTargetMeal) {
     const select = $(`food-${customFoodTargetMeal}`);
     select.value = `food:${encodeURIComponent(food.name)}`;
     updateMealPicker(customFoodTargetMeal);
   }
-  $("customFoodDialog").close(); customFoodTargetMeal = null; toast("เพิ่มอาหารของฉันแล้ว");
+  const wasEditing = Boolean(editingFoodOriginalName);
+  $("customFoodDialog").close(); customFoodTargetMeal = null; editingFoodOriginalName = null; $("customFoodName").disabled = false;
+  toast(wasEditing ? "บันทึกค่าสารอาหารที่แก้ไขแล้ว" : "เพิ่มอาหารของฉันแล้ว");
 });
 
 const baselineMetrics = [
