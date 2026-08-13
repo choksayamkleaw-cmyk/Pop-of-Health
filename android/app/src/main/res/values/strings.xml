@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Pop of Health</string>
+    <string name="health_permission_rationale">Pop of Health อ่านข้อมูลสุขภาพที่คุณอนุญาตจาก Health Connect เพื่อเติมข้อมูลการนอนและกิจกรรมให้ตรวจสอบก่อนบันทึก ข้อมูลยังคงอยู่บนอุปกรณ์ของคุณ</string>
+</resources>
+
