@@ -15,7 +15,6 @@ import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
 import androidx.health.connect.client.records.DistanceRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
-import androidx.health.connect.client.records.OxygenSaturationRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.request.ReadRecordsRequest
@@ -36,21 +35,30 @@ class MainActivity : ComponentActivity() {
     private lateinit var webView: WebView
     private var healthClient: HealthConnectClient? = null
 
-    private val permissions = setOf(
+    private val sleepPermissions = setOf(
         HealthPermission.getReadPermission(SleepSessionRecord::class),
+    )
+
+    private val activityPermissions = setOf(
         HealthPermission.getReadPermission(ExerciseSessionRecord::class),
         HealthPermission.getReadPermission(DistanceRecord::class),
         HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class),
         HealthPermission.getReadPermission(HeartRateRecord::class),
-        HealthPermission.getReadPermission(OxygenSaturationRecord::class),
         HealthPermission.getReadPermission(StepsRecord::class),
     )
+    private var pendingMode = "activity"
+    private var pendingPermissions: Set<String> = emptySet()
 
     private val permissionLauncher = registerForActivityResult(
         PermissionController.createRequestPermissionResultContract()
     ) { granted ->
-        if (granted.containsAll(permissions)) syncHealthData()
-        else sendError("ยังไม่ได้อนุญาตข้อมูล Health Connect ที่จำเป็น")
+        val missing = pendingPermissions - granted
+        if (missing.isEmpty()) {
+            syncHealthData(pendingMode)
+        } else {
+            val label = if (pendingMode == "sleep") "การนอน" else "การออกกำลังกาย ระยะทาง แคลอรี ชีพจร และจำนวนก้าว"
+            sendError("ยังไม่ได้อนุญาตข้อมูล $label กรุณาเปิด Health Connect > สิทธิ์ของแอป > Pop of Health แล้วเปิดสิทธิ์ที่เกี่ยวข้อง")
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -68,7 +76,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             addJavascriptInterface(HealthBridge(), "PopHealthAndroid")
-            loadUrl("https://choksayamkleaw-cmyk.github.io/Pop-of-Health/?app=android-health-connect-v1")
+            loadUrl("https://choksayamkleaw-cmyk.github.io/Pop-of-Health/?app=android-health-connect-v2")
         }
         setContentView(webView)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -80,10 +88,13 @@ class MainActivity : ComponentActivity() {
 
     inner class HealthBridge {
         @JavascriptInterface
-        fun requestPermissionsAndSync() = runOnUiThread { prepareHealthConnect() }
+        fun requestPermissionsAndSync() = runOnUiThread { prepareHealthConnect("activity") }
+
+        @JavascriptInterface
+        fun requestPermissionsAndSyncMode(mode: String) = runOnUiThread { prepareHealthConnect(mode) }
     }
 
-    private fun prepareHealthConnect() {
+    private fun prepareHealthConnect(mode: String) {
         val status = HealthConnectClient.getSdkStatus(this)
         if (status != HealthConnectClient.SDK_AVAILABLE) {
             sendError("Health Connect ยังไม่พร้อมใช้งานบนเครื่องนี้")
@@ -91,62 +102,62 @@ class MainActivity : ComponentActivity() {
         }
         val client = HealthConnectClient.getOrCreate(this)
         healthClient = client
+        pendingMode = if (mode == "sleep") "sleep" else "activity"
+        pendingPermissions = if (pendingMode == "sleep") sleepPermissions else activityPermissions
         lifecycleScope.launch {
             val granted = client.permissionController.getGrantedPermissions()
-            if (granted.containsAll(permissions)) syncHealthData() else permissionLauncher.launch(permissions)
+            if (granted.containsAll(pendingPermissions)) syncHealthData(pendingMode) else permissionLauncher.launch(pendingPermissions)
         }
     }
 
-    private fun syncHealthData() {
+    private fun syncHealthData(mode: String) {
         val client = healthClient ?: HealthConnectClient.getOrCreate(this).also { healthClient = it }
         lifecycleScope.launch {
             try {
                 val now = Instant.now()
                 val sleepStart = now.minus(Duration.ofHours(48))
                 val todayStart = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant()
-                val sleepDeferred = async { read(client, SleepSessionRecord::class, sleepStart, now) }
-                val exerciseDeferred = async { read(client, ExerciseSessionRecord::class, todayStart, now) }
-                val distanceDeferred = async { read(client, DistanceRecord::class, todayStart, now) }
-                val caloriesDeferred = async { read(client, ActiveCaloriesBurnedRecord::class, todayStart, now) }
-                val heartDeferred = async { read(client, HeartRateRecord::class, todayStart, now) }
-                val oxygenDeferred = async { read(client, OxygenSaturationRecord::class, todayStart, now) }
-                val stepsDeferred = async { read(client, StepsRecord::class, todayStart, now) }
+                val payload = JSONObject()
+                    .put("source", "Mi Fitness · Health Connect")
+                    .put("mode", mode)
 
-                val sleep = sleepDeferred.await().maxByOrNull { it.endTime }
-                val exercise = exerciseDeferred.await().maxByOrNull { it.endTime }
-                val distances = distanceDeferred.await()
-                val calories = caloriesDeferred.await()
-                val heartRates = heartDeferred.await()
-                val oxygen = oxygenDeferred.await()
-                val steps = stepsDeferred.await()
+                if (mode == "sleep") {
+                    val sleep = read(client, SleepSessionRecord::class, sleepStart, now).maxByOrNull { it.endTime }
+                    sleep?.let {
+                        payload.put("sleep", JSONObject()
+                            .put("start", formatTime(it.startTime))
+                            .put("end", formatTime(it.endTime))
+                            .put("minutes", Duration.between(it.startTime, it.endTime).toMinutes()))
+                    }
+                } else {
+                    val exerciseDeferred = async { read(client, ExerciseSessionRecord::class, todayStart, now) }
+                    val distanceDeferred = async { read(client, DistanceRecord::class, todayStart, now) }
+                    val caloriesDeferred = async { read(client, ActiveCaloriesBurnedRecord::class, todayStart, now) }
+                    val heartDeferred = async { read(client, HeartRateRecord::class, todayStart, now) }
+                    val stepsDeferred = async { read(client, StepsRecord::class, todayStart, now) }
+                    val exercise = exerciseDeferred.await().maxByOrNull { it.endTime }
+                    val distances = distanceDeferred.await()
+                    val calories = caloriesDeferred.await()
+                    val heartRates = heartDeferred.await()
+                    val steps = stepsDeferred.await()
 
-                val payload = JSONObject().put("source", "Mi Fitness · Health Connect")
-                sleep?.let {
-                    payload.put("sleep", JSONObject()
-                        .put("start", formatTime(it.startTime))
-                        .put("end", formatTime(it.endTime))
-                        .put("minutes", Duration.between(it.startTime, it.endTime).toMinutes()))
+                    exercise?.let {
+                        val minutes = Duration.between(it.startTime, it.endTime).toMinutes()
+                        val distanceKm = distances.filter { record -> overlaps(record.startTime, record.endTime, it.startTime, it.endTime) }.sumOf { record -> record.distance.inKilometers }
+                        val activeKcal = calories.filter { record -> overlaps(record.startTime, record.endTime, it.startTime, it.endTime) }.sumOf { record -> record.energy.inKilocalories }
+                        val bpmSamples = heartRates.filter { record -> overlaps(record.startTime, record.endTime, it.startTime, it.endTime) }.flatMap { record -> record.samples }
+                        val workoutSteps = steps.filter { record -> overlaps(record.startTime, record.endTime, it.startTime, it.endTime) }.sumOf { record -> record.count }
+                        val pace = if (distanceKm > 0 && minutes > 0) pace(minutes.toDouble(), distanceKm) else ""
+                        payload.put("activity", JSONObject()
+                            .put("type", inferActivityType(it.title))
+                            .put("distanceKm", round2(distanceKm))
+                            .put("minutes", minutes)
+                            .put("activeCalories", round1(activeKcal))
+                            .put("avgBpm", if (bpmSamples.isEmpty()) 0 else round1(bpmSamples.map { sample -> sample.beatsPerMinute }.average()))
+                            .put("steps", workoutSteps)
+                            .put("pace", pace))
+                    }
                 }
-                exercise?.let {
-                    val minutes = Duration.between(it.startTime, it.endTime).toMinutes()
-                    val distanceKm = distances.filter { record -> overlaps(record.startTime, record.endTime, it.startTime, it.endTime) }.sumOf { record -> record.distance.inKilometers }
-                    val activeKcal = calories.filter { record -> overlaps(record.startTime, record.endTime, it.startTime, it.endTime) }.sumOf { record -> record.energy.inKilocalories }
-                    val bpmSamples = heartRates.filter { record -> overlaps(record.startTime, record.endTime, it.startTime, it.endTime) }.flatMap { record -> record.samples }
-                    val workoutSteps = steps.filter { record -> overlaps(record.startTime, record.endTime, it.startTime, it.endTime) }.sumOf { record -> record.count }
-                    val pace = if (distanceKm > 0 && minutes > 0) pace(minutes.toDouble(), distanceKm) else ""
-                    payload.put("activity", JSONObject()
-                        .put("type", inferActivityType(it.title))
-                        .put("distanceKm", round2(distanceKm))
-                        .put("minutes", minutes)
-                        .put("activeCalories", round1(activeKcal))
-                        .put("avgBpm", if (bpmSamples.isEmpty()) 0 else round1(bpmSamples.map { sample -> sample.beatsPerMinute }.average()))
-                        .put("steps", workoutSteps)
-                        .put("pace", pace))
-                }
-                val oxygenValues = oxygen.map { it.percentage.value }
-                payload.put("vitals", JSONObject()
-                    .put("stepsToday", steps.sumOf { it.count })
-                    .put("oxygenAverage", if (oxygenValues.isEmpty()) 0 else round1(oxygenValues.average())))
                 sendPayload(payload)
             } catch (error: Exception) {
                 sendError("อ่าน Health Connect ไม่สำเร็จ: ${error.localizedMessage ?: "ไม่ทราบสาเหตุ"}")
@@ -190,6 +201,6 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun sendError(message: String) = runOnUiThread {
-        webView.evaluateJavascript("window.PopHealthNative.healthConnectError(${JSONObject.quote(message)})", null)
+        webView.evaluateJavascript("window.PopHealthNative.healthConnectError(${JSONObject.quote(message)}, ${JSONObject.quote(pendingMode)})", null)
     }
 }

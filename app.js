@@ -208,11 +208,15 @@ function renderWatchSleep() {
   $("healthConnectSleepCard").classList.add("is-synced");
 }
 
-function requestHealthConnectSync(cardId, statusId) {
+function requestHealthConnectSync(mode, cardId, statusId) {
   if (!window.PopHealthAndroid) { toast("ฟังก์ชันนี้ใช้ได้ใน Pop of Health เวอร์ชัน Android"); return; }
   $(cardId).classList.add("is-syncing");
   $(statusId).textContent = "กำลังขอสิทธิ์และอ่านข้อมูลจาก Health Connect…";
-  window.PopHealthAndroid.requestPermissionsAndSync();
+  if (typeof window.PopHealthAndroid.requestPermissionsAndSyncMode === "function") {
+    window.PopHealthAndroid.requestPermissionsAndSyncMode(mode);
+  } else {
+    window.PopHealthAndroid.requestPermissionsAndSync();
+  }
 }
 
 window.PopHealthNative = {
@@ -221,11 +225,13 @@ window.PopHealthNative = {
     try { data = typeof payload === "string" ? JSON.parse(payload) : payload; } catch { data = null; }
     ["healthConnectActivityCard", "healthConnectSleepCard"].forEach((id) => $(id).classList.remove("is-syncing"));
     if (!data) { this.healthConnectError("อ่านข้อมูลที่ได้รับไม่สำเร็จ"); return; }
-    if (data.sleep) {
-      day.watchSleep = { start: data.sleep.start, end: data.sleep.end, minutes: Number(data.sleep.minutes), source: "Mi Fitness · Health Connect" };
-      renderWatchSleep(); saveState();
-    } else $("healthConnectSleepStatus").textContent = "ยังไม่พบข้อมูลการนอนในช่วง 48 ชั่วโมงล่าสุด";
-    if (data.activity) {
+    if (data.mode === "sleep") {
+      if (data.sleep) {
+        day.watchSleep = { start: data.sleep.start, end: data.sleep.end, minutes: Number(data.sleep.minutes), source: "Mi Fitness · Health Connect" };
+        renderWatchSleep(); saveState();
+      } else $("healthConnectSleepStatus").textContent = "ยังไม่พบข้อมูลการนอนในช่วง 48 ชั่วโมงล่าสุด";
+    }
+    if (data.mode === "activity" && data.activity) {
       const activity = data.activity;
       if (activity.type) $("activityType").value = activity.type;
       if (activity.distanceKm > 0) $("walkKm").value = activity.distanceKm;
@@ -237,13 +243,19 @@ window.PopHealthNative = {
       pendingHealthActivity = true;
       $("healthConnectActivityStatus").textContent = "เติมค่าจาก Mi Fitness แล้ว · กรุณาตรวจข้อมูลก่อนกดบันทึกกิจกรรม";
       $("healthConnectActivityCard").classList.add("is-synced");
-    } else $("healthConnectActivityStatus").textContent = "ยังไม่พบการเดินหรือวิ่งในวันนี้";
+    } else if (data.mode === "activity") $("healthConnectActivityStatus").textContent = "ยังไม่พบการเดินหรือวิ่งในวันนี้";
     toast("นำเข้าข้อมูลจาก Health Connect แล้ว");
   },
-  healthConnectError(message) {
-    ["healthConnectActivityCard", "healthConnectSleepCard"].forEach((id) => $(id).classList.remove("is-syncing"));
-    $("healthConnectActivityStatus").textContent = message;
-    $("healthConnectSleepStatus").textContent = message;
+  healthConnectError(message, mode) {
+    const target = mode === "sleep" ? "Sleep" : mode === "activity" ? "Activity" : "";
+    if (target) {
+      $(`healthConnect${target}Card`).classList.remove("is-syncing");
+      $(`healthConnect${target}Status`).textContent = message;
+    } else {
+      ["healthConnectActivityCard", "healthConnectSleepCard"].forEach((id) => $(id).classList.remove("is-syncing"));
+      $("healthConnectActivityStatus").textContent = message;
+      $("healthConnectSleepStatus").textContent = message;
+    }
     toast(message);
   },
 };
@@ -252,8 +264,8 @@ if (window.PopHealthAndroid) {
   $("healthConnectActivityCard").classList.remove("hidden");
   $("healthConnectSleepCard").classList.remove("hidden");
 }
-$("syncHealthConnectActivity").addEventListener("click", () => requestHealthConnectSync("healthConnectActivityCard", "healthConnectActivityStatus"));
-$("syncHealthConnectSleep").addEventListener("click", () => requestHealthConnectSync("healthConnectSleepCard", "healthConnectSleepStatus"));
+$("syncHealthConnectActivity").addEventListener("click", () => requestHealthConnectSync("activity", "healthConnectActivityCard", "healthConnectActivityStatus"));
+$("syncHealthConnectSleep").addEventListener("click", () => requestHealthConnectSync("sleep", "healthConnectSleepCard", "healthConnectSleepStatus"));
 
 // Nutrition values are approximate typical values per stated base portion.
 const builtInFoodDatabase = [
