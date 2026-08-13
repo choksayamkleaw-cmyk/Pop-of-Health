@@ -35,9 +35,12 @@ state.customFoods ??= [];
 state.recentFoodEntries ??= [];
 state.hiddenFoods ??= [];
 state.foodOverrides ??= {};
+state.micronutrientGoals ??= { vitaminA: 900, vitaminC: 90, vitaminD: 20, vitaminB6: 1.7, vitaminB12: 2.4, folate: 400, calcium: 1300, iron: 18, magnesium: 420, potassium: 4700, zinc: 11, sodium: 2300 };
+state.supplements ??= [];
 const day = state.days[dayKey];
 day.meals ??= {};
 day.activities ??= [];
+day.supplements ??= [];
 
 function saveState() {
   try {
@@ -322,6 +325,41 @@ $("syncHealthConnectActivity").addEventListener("click", () => requestHealthConn
 $("syncHealthConnectSleep").addEventListener("click", () => requestHealthConnectSync("sleep", "healthConnectSleepCard", "healthConnectSleepStatus"));
 
 // Nutrition values are approximate typical values per stated base portion.
+const micronutrients = [
+  { key: "vitaminA", label: "วิตามิน A", unit: "mcg RAE" },
+  { key: "vitaminC", label: "วิตามิน C", unit: "mg" },
+  { key: "vitaminD", label: "วิตามิน D", unit: "mcg" },
+  { key: "vitaminB6", label: "วิตามิน B6", unit: "mg" },
+  { key: "vitaminB12", label: "วิตามิน B12", unit: "mcg" },
+  { key: "folate", label: "โฟเลต", unit: "mcg DFE" },
+  { key: "calcium", label: "แคลเซียม", unit: "mg" },
+  { key: "iron", label: "ธาตุเหล็ก", unit: "mg" },
+  { key: "magnesium", label: "แมกนีเซียม", unit: "mg" },
+  { key: "potassium", label: "โพแทสเซียม", unit: "mg" },
+  { key: "zinc", label: "สังกะสี", unit: "mg" },
+  { key: "sodium", label: "โซเดียม", unit: "mg", maximum: true },
+];
+
+const builtInMicronutrients = {
+  "เนื้อวัวสุก": { vitaminD: .1, vitaminB6: .35, vitaminB12: 2.5, folate: 9, calcium: 18, iron: 2.6, magnesium: 21, potassium: 318, zinc: 6.3, sodium: 72 },
+  "อกไก่สุก": { vitaminA: 6, vitaminD: .1, vitaminB6: .6, vitaminB12: .3, folate: 4, calcium: 15, iron: 1, magnesium: 29, potassium: 256, zinc: 1, sodium: 74 },
+  "เนื้อหมูสุก": { vitaminA: 2, vitaminD: .5, vitaminB6: .46, vitaminB12: .7, folate: 5, calcium: 19, iron: 1, magnesium: 24, potassium: 423, zinc: 2.4, sodium: 62 },
+  "นมโอ๊ต": { vitaminB6: .01, folate: 1, calcium: 12, iron: .2, magnesium: 6, potassium: 45, zinc: .1, sodium: 40 },
+  "ข้าวกล้องสุก": { vitaminB6: .15, folate: 9, calcium: 3, iron: .6, magnesium: 39, potassium: 86, zinc: .7, sodium: 4 },
+  "ข้าวสวย": { vitaminB6: .09, folate: 3, calcium: 10, iron: .2, magnesium: 12, potassium: 35, zinc: .5, sodium: 1 },
+  "ไข่": { vitaminA: 80, vitaminD: 1.1, vitaminB6: .09, vitaminB12: .6, folate: 24, calcium: 28, iron: .9, magnesium: 6, potassium: 69, zinc: .6, sodium: 71 },
+  "เต้าหู้": { vitaminC: .2, vitaminB6: .05, folate: 29, calcium: 200, iron: 2.7, magnesium: 58, potassium: 237, zinc: 1.6, sodium: 14 },
+  "ปลาเนื้อขาวสุก": { vitaminA: 10, vitaminD: 3, vitaminB6: .3, vitaminB12: 2, folate: 5, calcium: 20, iron: .5, magnesium: 30, potassium: 350, zinc: .5, sodium: 80 },
+  "ผักรวม": { vitaminA: 250, vitaminC: 30, vitaminB6: .15, folate: 60, calcium: 40, iron: 1.2, magnesium: 25, potassium: 300, zinc: .4, sodium: 40 },
+  "กล้วย": { vitaminA: 3, vitaminC: 10, vitaminB6: .43, folate: 24, calcium: 6, iron: .3, magnesium: 32, potassium: 422, zinc: .2, sodium: 1 },
+  "แอปเปิล": { vitaminA: 5, vitaminC: 8.4, vitaminB6: .08, folate: 5, calcium: 11, iron: .2, magnesium: 9, potassium: 195, zinc: .1, sodium: 2 },
+  "ขนมปัง": { vitaminB6: .07, folate: 40, calcium: 40, iron: 1, magnesium: 23, potassium: 80, zinc: .5, sodium: 140 },
+  "เวย์โปรตีน": { calcium: 130, iron: .4, magnesium: 20, potassium: 160, zinc: .5, sodium: 130 },
+  "โยเกิร์ตธรรมชาติ": { vitaminA: 27, vitaminC: .5, vitaminD: .1, vitaminB6: .05, vitaminB12: .4, folate: 7, calcium: 183, iron: .1, magnesium: 17, potassium: 234, zinc: .9, sodium: 70 },
+  "นม": { vitaminA: 46, vitaminD: .1, vitaminB6: .04, vitaminB12: .45, folate: 5, calcium: 113, magnesium: 10, potassium: 132, zinc: .4, sodium: 43 },
+  "อะโวคาโด": { vitaminA: 7, vitaminC: 10, vitaminB6: .26, folate: 81, calcium: 12, iron: .55, magnesium: 29, potassium: 485, zinc: .64, sodium: 7 },
+};
+
 const builtInFoodDatabase = [
   { aliases: ["เนื้อสไลด์", "เนื้อวัว", "เนื้อทอด", "เนื้อ"], name: "เนื้อวัวสุก", basis: 100, unit: "g", n: [250, 26, 0, 17, 0] },
   { aliases: ["อกไก่", "ไก่ย่าง", "ไก่ต้ม"], name: "อกไก่สุก", basis: 100, unit: "g", n: [165, 31, 0, 3.6, 0] },
@@ -344,10 +382,11 @@ const builtInFoodDatabase = [
 ];
 
 function allFoodDatabase() {
-  const custom = state.customFoods.map((food) => ({ aliases: [food.name.toLowerCase()], name: food.name, basis: food.basis, unit: food.unit, n: food.n, custom: true }));
+  const custom = state.customFoods.map((food) => ({ aliases: [food.name.toLowerCase()], name: food.name, basis: food.basis, unit: food.unit, n: food.n, m: food.m || {}, custom: true }));
   const builtIn = builtInFoodDatabase.map((food) => {
     const override = state.foodOverrides[food.name];
-    return override ? { ...food, basis: override.basis, unit: override.unit, n: override.n, overridden: true } : food;
+    const withMicros = { ...food, m: builtInMicronutrients[food.name] || {} };
+    return override ? { ...withMicros, basis: override.basis, unit: override.unit, n: override.n, m: override.m || withMicros.m, overridden: true } : withMicros;
   });
   return [...custom, ...builtIn].sort((a, b) => Math.max(...b.aliases.map((x) => x.length)) - Math.max(...a.aliases.map((x) => x.length)));
 }
@@ -489,9 +528,10 @@ function showNutritionInfo(item, suppliedFood = null) {
   const food = suppliedFood || foodByName(item.name); if (!food) return;
   const scale = Number(item.amount) / food.basis;
   const values = food.n.map((value) => Math.round(value * scale * 10) / 10);
+  const microValues = micronutrients.map((nutrient) => [nutrient.label, Math.round(Number(food.m?.[nutrient.key] || 0) * scale * 100) / 100, nutrient.unit]).filter(([, value]) => value > 0);
   $("nutritionDialogTitle").textContent = food.name;
   $("nutritionDialogPortion").textContent = `${item.amount} ${foodUnitLabels[food.unit]}`;
-  $("nutritionDialogGrid").innerHTML = [["พลังงาน", values[0], "kcal"], ["โปรตีน", values[1], "กรัม"], ["คาร์บ", values[2], "กรัม"], ["ไขมัน", values[3], "กรัม"], ["ใยอาหาร", values[4], "กรัม"]].map(([label, value, unit]) => `<div><small>${label}</small><strong>${value}</strong><span>${unit}</span></div>`).join("");
+  $("nutritionDialogGrid").innerHTML = [["พลังงาน", values[0], "kcal"], ["โปรตีน", values[1], "กรัม"], ["คาร์บ", values[2], "กรัม"], ["ไขมัน", values[3], "กรัม"], ["ใยอาหาร", values[4], "กรัม"], ...microValues].map(([label, value, unit]) => `<div><small>${label}</small><strong>${value}</strong><span>${unit}</span></div>`).join("");
   $("nutritionDialog").showModal();
 }
 
@@ -508,6 +548,8 @@ document.querySelectorAll("[data-add-meal]").forEach((button) => button.addEvent
 
 function calculateNutrition() {
   const totals = { calories: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 };
+  const foodMicros = Object.fromEntries(micronutrients.map(({ key }) => [key, 0]));
+  const supplementMicros = Object.fromEntries(micronutrients.map(({ key }) => [key, 0]));
   const mealResults = {};
   const unknown = [];
   mealIds.forEach((mealId) => {
@@ -519,6 +561,7 @@ function calculateNutrition() {
         if (!food) { unknown.push(item.name); return; }
         const scale = Number(item.amount) / food.basis;
         ["calories", "protein", "carbs", "fat", "fiber"].forEach((key, index) => { const value = food.n[index] * scale; mealTotal[key] += value; totals[key] += value; });
+        micronutrients.forEach(({ key }) => { foodMicros[key] += Number(food.m?.[key] || 0) * scale; });
         mealTotal.count += 1;
       });
       (meal.legacyUnknown || []).forEach((line) => {
@@ -530,7 +573,13 @@ function calculateNutrition() {
     }
     mealResults[mealId] = mealTotal;
   });
-  return { totals, mealResults, unknown };
+  day.supplements.forEach((entry) => {
+    const supplement = state.supplements.find((item) => item.id === entry.id);
+    if (!supplement || !entry.taken) return;
+    micronutrients.forEach(({ key }) => { supplementMicros[key] += Number(supplement.m?.[key] || 0) * Number(entry.amount || 1); });
+  });
+  const micronutrientTotals = Object.fromEntries(micronutrients.map(({ key }) => [key, foodMicros[key] + supplementMicros[key]]));
+  return { totals, mealResults, unknown, foodMicros, supplementMicros, micronutrientTotals };
 }
 
 function saveMeals() {
@@ -539,7 +588,7 @@ function saveMeals() {
 }
 
 function renderNutrition() {
-  const { totals, mealResults, unknown } = calculateNutrition();
+  const { totals, mealResults, unknown, foodMicros, supplementMicros, micronutrientTotals } = calculateNutrition();
   const goals = state.nutritionGoals;
   $("totalCalories").textContent = Math.round(totals.calories);
   $("calorieNow").textContent = Math.round(totals.calories);
@@ -559,9 +608,32 @@ function renderNutrition() {
   $("unknownFoods").classList.toggle("hidden", unknown.length === 0);
   $("unknownFoods").innerHTML = unknown.length ? `<strong>ยังคำนวณไม่ได้</strong><br>${unknown.map(escapeHtml).join(" · ")}<br><small>เพิ่ม kcal ของอาหารนี้เองได้ แล้วกดคำนวณอีกครั้ง</small><button class="unknown-add-button" type="button">＋ เพิ่มอาหารนี้ในอาหารของฉัน</button>` : "";
   $("unknownFoods").querySelector("button")?.addEventListener("click", () => openCustomFoodEditor(unknown[0]));
+  const hasFood = totals.calories > 0;
+  $("micronutrientHeadline").textContent = hasFood ? "เปรียบเทียบกับเป้าหมายรายวันจากอาหารที่บันทึก" : "เพิ่มอาหารเพื่อดูว่าวันนี้ได้รับอะไรแล้วบ้าง";
+  $("micronutrientSummary").innerHTML = micronutrients.map((nutrient) => {
+    const goal = Number(state.micronutrientGoals[nutrient.key] || 0);
+    const foodValue = foodMicros[nutrient.key]; const supplementValue = supplementMicros[nutrient.key]; const total = micronutrientTotals[nutrient.key];
+    const percent = goal ? (total / goal) * 100 : 0;
+    const status = nutrient.maximum
+      ? (total > goal ? `เกินแนวทาง ${formatNutrient(total - goal)} ${nutrient.unit}` : `ยังอยู่ต่ำกว่าเกณฑ์สูงสุด ${formatNutrient(goal - total)} ${nutrient.unit}`)
+      : (total >= goal ? "ถึงเป้าหมายแล้ว" : `ยังไม่ถึง ${formatNutrient(goal - total)} ${nutrient.unit}`);
+    return `<div class="micro-row ${nutrient.maximum && total > goal ? "over" : total >= goal ? "met" : ""}"><div><strong>${nutrient.label}</strong><small>อาหาร ${formatNutrient(foodValue)} + เสริม ${formatNutrient(supplementValue)} ${nutrient.unit}</small></div><div class="micro-meter"><i style="width:${Math.min(100, percent)}%"></i></div><div><b>${formatNutrient(total)} / ${formatNutrient(goal)} ${nutrient.unit}</b><small>${status}</small></div></div>`;
+  }).join("");
 }
 
+function formatNutrient(value) { return Math.round(Number(value || 0) * 100) / 100; }
+
 function escapeHtml(text) { const div = document.createElement("div"); div.textContent = text; return div.innerHTML; }
+function micronutrientFields(prefix, values = {}) {
+  return micronutrients.map(({ key, label, unit }) => `<label>${label} (${unit})<input id="${prefix}${key}" type="number" min="0" step="any" value="${Number(values[key] || 0) || ""}"></label>`).join("");
+}
+function readMicronutrientFields(prefix) {
+  return Object.fromEntries(micronutrients.map(({ key }) => [key, Math.max(0, Number($(`${prefix}${key}`)?.value) || 0)]));
+}
+$("customFoodMicroFields").innerHTML = micronutrientFields("customFoodMicro-");
+$("supplementMicroFields").innerHTML = micronutrientFields("supplementMicro-");
+$("microGoalFields").innerHTML = micronutrientFields("microGoal-", state.micronutrientGoals);
+
 let customFoodTargetMeal = null;
 let editingFoodOriginalName = null;
 function openCustomFoodEditor(suggestedName = "", mealId = null) {
@@ -572,6 +644,7 @@ function openCustomFoodEditor(suggestedName = "", mealId = null) {
   $("customFoodDialogTitle").textContent = "เพิ่มอาหารและ kcal ของฉัน";
   $("customFoodSubmit").textContent = mealId ? "บันทึกอาหารและเลือกในมื้อนี้" : "บันทึกอาหาร";
   if (suggestedName) $("customFoodName").value = suggestedName.replace(/\d+(?:\.\d+)?\s*(กรัม|มล\.?|ฟอง|ลูก|ชิ้น|แผ่น).*$/i, "").trim();
+  $("customFoodMicroFields").innerHTML = micronutrientFields("customFoodMicro-");
   $("customFoodDialog").showModal();
   setTimeout(() => $("customFoodName").focus(), 100);
 }
@@ -585,6 +658,7 @@ function editFood(food) {
   $("customFoodAmount").value = food.basis;
   $("customFoodUnit").value = food.unit;
   ["customFoodCalories", "customFoodProtein", "customFoodCarbs", "customFoodFat", "customFoodFiber"].forEach((id, index) => { $(id).value = food.n[index]; });
+  $("customFoodMicroFields").innerHTML = micronutrientFields("customFoodMicro-", food.m || {});
   $("customFoodDialogTitle").textContent = `แก้ไขสารอาหาร · ${food.name}`;
   $("customFoodSubmit").textContent = "บันทึกค่าที่แก้ไข";
   $("customFoodDialog").showModal();
@@ -595,6 +669,7 @@ $("mealForm").addEventListener("submit", (event) => event.preventDefault());
 [["goalCalories", "calories"], ["goalProtein", "protein"], ["goalCarbs", "carbs"], ["goalFat", "fat"], ["goalFiber", "fiber"]].forEach(([id, key]) => { $(id).value = state.nutritionGoals[key]; });
 $("saveNutritionGoals").addEventListener("click", () => {
   [["goalCalories", "calories"], ["goalProtein", "protein"], ["goalCarbs", "carbs"], ["goalFat", "fat"], ["goalFiber", "fiber"]].forEach(([id, key]) => { state.nutritionGoals[key] = Math.max(0, Number($(id).value) || 0); });
+  state.micronutrientGoals = readMicronutrientFields("microGoal-");
   saveState(); renderNutrition(); toast("บันทึกเป้าหมายสารอาหารแล้ว");
 });
 
@@ -648,10 +723,10 @@ $("customFoodForm").addEventListener("submit", (event) => {
   const name = $("customFoodName").value.trim(); const basis = Number($("customFoodAmount").value); const calories = Number($("customFoodCalories").value);
   if (!name || !Number.isFinite(basis) || basis <= 0 || !Number.isFinite(calories) || calories < 0) { toast("กรุณาใส่ชื่อ ปริมาณ และ kcal ให้ถูกต้อง"); return; }
   const nutrientValue = (id) => { const value = Number($(id).value); return Number.isFinite(value) && value >= 0 ? value : 0; };
-  const food = { name, basis, unit: $("customFoodUnit").value, n: [calories, nutrientValue("customFoodProtein"), nutrientValue("customFoodCarbs"), nutrientValue("customFoodFat"), nutrientValue("customFoodFiber")] };
+  const food = { name, basis, unit: $("customFoodUnit").value, n: [calories, nutrientValue("customFoodProtein"), nutrientValue("customFoodCarbs"), nutrientValue("customFoodFat"), nutrientValue("customFoodFiber")], m: readMicronutrientFields("customFoodMicro-") };
   const builtIn = editingFoodOriginalName && builtInFoodDatabase.some((item) => item.name === editingFoodOriginalName);
   const existing = state.customFoods.findIndex((item) => item.name.toLowerCase() === (editingFoodOriginalName || name).toLowerCase());
-  if (builtIn) state.foodOverrides[editingFoodOriginalName] = { basis: food.basis, unit: food.unit, n: food.n };
+  if (builtIn) state.foodOverrides[editingFoodOriginalName] = { basis: food.basis, unit: food.unit, n: food.n, m: food.m };
   else if (existing >= 0) state.customFoods[existing] = food;
   else state.customFoods.push(food);
   saveState(); renderCustomFoods(); renderMealPickers(); renderNutrition(); event.target.reset();
@@ -664,6 +739,46 @@ $("customFoodForm").addEventListener("submit", (event) => {
   $("customFoodDialog").close(); customFoodTargetMeal = null; editingFoodOriginalName = null; $("customFoodName").disabled = false;
   toast(wasEditing ? "บันทึกค่าสารอาหารที่แก้ไขแล้ว" : "เพิ่มอาหารของฉันแล้ว");
 });
+
+function syncTodaySupplements() {
+  state.supplements.forEach((supplement) => {
+    if (!day.supplements.some((entry) => entry.id === supplement.id)) day.supplements.push({ id: supplement.id, taken: false, amount: 1 });
+  });
+  day.supplements = day.supplements.filter((entry) => state.supplements.some((supplement) => supplement.id === entry.id));
+}
+
+function renderSupplements() {
+  syncTodaySupplements();
+  $("supplementTodayList").innerHTML = state.supplements.length ? state.supplements.map((supplement) => {
+    const entry = day.supplements.find((item) => item.id === supplement.id);
+    return `<div class="supplement-today"><label><input type="checkbox" data-supplement-taken="${supplement.id}" ${entry?.taken ? "checked" : ""}><span><strong>${escapeHtml(supplement.name)}</strong><small>วันนี้รับประทาน</small></span></label><div><input aria-label="จำนวน ${escapeHtml(supplement.name)}" data-supplement-amount="${supplement.id}" type="number" min=".25" step=".25" value="${entry?.amount || 1}"><span>${escapeHtml(supplement.unit)}</span></div></div>`;
+  }).join("") : `<p class="meal-empty">ยังไม่มีอาหารเสริม กด “จัดการรายการ” เพื่อเพิ่มจากฉลาก</p>`;
+  $("supplementLibraryList").innerHTML = state.supplements.length ? state.supplements.map((supplement) => {
+    const nutrients = micronutrients.filter(({ key }) => Number(supplement.m?.[key]) > 0).map(({ key, label, unit }) => `${label} ${supplement.m[key]} ${unit}`).join(" · ");
+    return `<div class="custom-food-item"><div><strong>${escapeHtml(supplement.name)}</strong><span>ต่อ 1 ${escapeHtml(supplement.unit)} · ${escapeHtml(nutrients || "ยังไม่มีค่าสารอาหาร")}</span></div><button type="button" data-delete-supplement="${supplement.id}">ลบ</button></div>`;
+  }).join("") : "";
+  document.querySelectorAll("[data-supplement-taken]").forEach((input) => input.addEventListener("change", () => {
+    const entry = day.supplements.find((item) => item.id === input.dataset.supplementTaken); entry.taken = input.checked; saveState(); renderNutrition();
+  }));
+  document.querySelectorAll("[data-supplement-amount]").forEach((input) => input.addEventListener("change", () => {
+    const entry = day.supplements.find((item) => item.id === input.dataset.supplementAmount); entry.amount = Math.max(.25, Number(input.value) || 1); saveState(); renderNutrition();
+  }));
+  document.querySelectorAll("[data-delete-supplement]").forEach((button) => button.addEventListener("click", () => {
+    if (!confirm("ลบอาหารเสริมรายการนี้?")) return;
+    state.supplements = state.supplements.filter((item) => item.id !== button.dataset.deleteSupplement); syncTodaySupplements(); saveState(); renderSupplements(); renderNutrition();
+  }));
+}
+
+$("openSupplementDialog").addEventListener("click", () => { renderSupplements(); $("supplementDialog").showModal(); });
+$("supplementForm").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const name = $("supplementName").value.trim(); const unit = $("supplementUnit").value.trim();
+  if (!name || !unit) { toast("กรุณาใส่ชื่อและหน่วยรับประทาน"); return; }
+  state.supplements.push({ id: `supplement-${Date.now()}`, name, unit, m: readMicronutrientFields("supplementMicro-") });
+  event.target.reset(); $("supplementUnit").value = "เม็ด"; $("supplementMicroFields").innerHTML = micronutrientFields("supplementMicro-");
+  syncTodaySupplements(); saveState(); renderSupplements(); renderNutrition(); toast("เพิ่มอาหารเสริมแล้ว");
+});
+renderSupplements();
 
 const baselineMetrics = [
   ["น้ำหนักตั้งต้น", "85 กก.", "เป้าหมาย 81–82"], ["Fasting glucose", "108", "ติดตามตามนัด"], ["HbA1c", "ยังไม่บันทึก", "รอตรวจ"],
