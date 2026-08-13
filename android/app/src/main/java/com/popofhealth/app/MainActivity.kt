@@ -22,6 +22,7 @@ import androidx.health.connect.client.time.TimeRangeFilter
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Duration
 import java.time.Instant
@@ -76,7 +77,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             addJavascriptInterface(HealthBridge(), "PopHealthAndroid")
-            loadUrl("https://choksayamkleaw-cmyk.github.io/Pop-of-Health/?app=android-health-connect-v2")
+            loadUrl("https://choksayamkleaw-cmyk.github.io/Pop-of-Health/?app=android-health-connect-v3")
         }
         setContentView(webView)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -135,21 +136,28 @@ class MainActivity : ComponentActivity() {
                     val caloriesDeferred = async { read(client, ActiveCaloriesBurnedRecord::class, todayStart, now) }
                     val heartDeferred = async { read(client, HeartRateRecord::class, todayStart, now) }
                     val stepsDeferred = async { read(client, StepsRecord::class, todayStart, now) }
-                    val exercise = exerciseDeferred.await().maxByOrNull { it.endTime }
+                    val exercises = exerciseDeferred.await().sortedBy { it.startTime }
                     val distances = distanceDeferred.await()
                     val calories = caloriesDeferred.await()
                     val heartRates = heartDeferred.await()
                     val steps = stepsDeferred.await()
 
-                    exercise?.let {
+                    val activities = JSONArray()
+                    exercises.forEach {
+                        val selectedType = selectedWorkoutType(it.exerciseType, it.title) ?: return@forEach
                         val minutes = Duration.between(it.startTime, it.endTime).toMinutes()
                         val distanceKm = distances.filter { record -> overlaps(record.startTime, record.endTime, it.startTime, it.endTime) }.sumOf { record -> record.distance.inKilometers }
                         val activeKcal = calories.filter { record -> overlaps(record.startTime, record.endTime, it.startTime, it.endTime) }.sumOf { record -> record.energy.inKilocalories }
                         val bpmSamples = heartRates.filter { record -> overlaps(record.startTime, record.endTime, it.startTime, it.endTime) }.flatMap { record -> record.samples }
                         val workoutSteps = steps.filter { record -> overlaps(record.startTime, record.endTime, it.startTime, it.endTime) }.sumOf { record -> record.count }
                         val pace = if (distanceKm > 0 && minutes > 0) pace(minutes.toDouble(), distanceKm) else ""
-                        payload.put("activity", JSONObject()
-                            .put("type", inferActivityType(it.title))
+                        activities.put(JSONObject()
+                            .put("id", "${it.startTime.toEpochMilli()}-${it.endTime.toEpochMilli()}-${it.exerciseType}")
+                            .put("type", selectedType)
+                            .put("title", it.title ?: selectedType)
+                            .put("start", formatTime(it.startTime))
+                            .put("end", formatTime(it.endTime))
+                            .put("rawType", it.exerciseType)
                             .put("distanceKm", round2(distanceKm))
                             .put("minutes", minutes)
                             .put("activeCalories", round1(activeKcal))
@@ -157,6 +165,7 @@ class MainActivity : ComponentActivity() {
                             .put("steps", workoutSteps)
                             .put("pace", pace))
                     }
+                    payload.put("activities", activities)
                 }
                 sendPayload(payload)
             } catch (error: Exception) {
@@ -183,6 +192,44 @@ class MainActivity : ComponentActivity() {
         title?.contains("run", true) == true || title?.contains("วิ่ง") == true -> "วิ่ง"
         title?.contains("walk", true) == true || title?.contains("เดิน") == true -> "เดิน"
         else -> "เดิน"
+    }
+
+    private fun selectedWorkoutType(exerciseType: Int, title: String?): String? {
+        val name = title.orEmpty().lowercase()
+        val fromTitle = when {
+            name.contains("hiit") || name.contains("high intensity") -> "HIIT"
+            name.contains("yoga") || name.contains("โยคะ") -> "โยคะ"
+            name.contains("outdoor running") || name.contains("running") || name.contains("วิ่ง") -> "วิ่งกลางแจ้ง"
+            name.contains("walking") || name == "walk" || name.contains("เดิน") -> "เดิน"
+            name.contains("jump rope") || name.contains("skipping") || name.contains("กระโดดเชือก") -> "กระโดดเชือก"
+            name.contains("pool swimming") || name.contains("swimming pool") || name.contains("ว่ายน้ำ") -> "ว่ายน้ำในสระ"
+            name.contains("stair climbing") || name.contains("ขึ้นบันได") -> "ขึ้นบันได"
+            name.contains("flexibility") || name.contains("ความยืดหยุ่น") -> "ฝึกความยืดหยุ่น"
+            name.contains("stretching") || name.contains("ยืดเหยียด") -> "ยืดเหยียด"
+            name.contains("functional training") || name.contains("ฝึกฟังก์ชัน") -> "ฝึกฟังก์ชัน"
+            name.contains("aerobics") || name.contains("แอโรบิก") -> "แอโรบิก"
+            name.contains("strength") || name.contains("เวท") -> "เวทเทรนนิ่ง"
+            name.contains("soccer") || name.contains("football") || name.contains("ฟุตบอล") -> "ฟุตบอล"
+            name.contains("table tennis") || name.contains("ping pong") || name.contains("ปิงปอง") -> "ปิงปอง"
+            else -> null
+        }
+        if (fromTitle != null) return fromTitle
+
+        return when (exerciseType) {
+            ExerciseSessionRecord.EXERCISE_TYPE_HIGH_INTENSITY_INTERVAL_TRAINING -> "HIIT"
+            ExerciseSessionRecord.EXERCISE_TYPE_YOGA -> "โยคะ"
+            ExerciseSessionRecord.EXERCISE_TYPE_WALKING -> "เดิน"
+            ExerciseSessionRecord.EXERCISE_TYPE_RUNNING -> "วิ่งกลางแจ้ง"
+            ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_POOL -> "ว่ายน้ำในสระ"
+            ExerciseSessionRecord.EXERCISE_TYPE_STAIR_CLIMBING -> "ขึ้นบันได"
+            ExerciseSessionRecord.EXERCISE_TYPE_STRETCHING -> "ยืดเหยียด"
+            ExerciseSessionRecord.EXERCISE_TYPE_CALISTHENICS -> "ฝึกฟังก์ชัน"
+            ExerciseSessionRecord.EXERCISE_TYPE_EXERCISE_CLASS -> "แอโรบิก"
+            ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING -> "เวทเทรนนิ่ง"
+            ExerciseSessionRecord.EXERCISE_TYPE_SOCCER -> "ฟุตบอล"
+            ExerciseSessionRecord.EXERCISE_TYPE_TABLE_TENNIS -> "ปิงปอง"
+            else -> null
+        }
     }
 
     private fun pace(minutes: Double, km: Double): String {

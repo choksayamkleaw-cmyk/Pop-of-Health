@@ -37,6 +37,7 @@ state.hiddenFoods ??= [];
 state.foodOverrides ??= {};
 const day = state.days[dayKey];
 day.meals ??= {};
+day.activities ??= [];
 
 function saveState() {
   try {
@@ -62,7 +63,7 @@ $("trainingText").textContent = plan;
 function updateDailyProgress() {
   const foodDone = Object.values(day.meals || {}).some((meal) => (meal.items || []).length || meal.skipped);
   const sleepDone = Boolean(day.cpapStart && day.wakeTime);
-  const movementDone = Boolean(day.walkKm || day.workoutCompleted);
+  const movementDone = Boolean(day.walkKm || day.workoutCompleted || day.activities.length);
   const completed = [foodDone, sleepDone, movementDone].filter(Boolean).length;
   $("progressCount").textContent = completed;
   $("heroTitle").textContent = completed === 3 ? "บันทึกครบทั้ง 3 หมวดแล้ว" : completed ? `บันทึกแล้ว ${completed} จาก 3 หมวด` : "เริ่มบันทึกวันนี้";
@@ -114,8 +115,9 @@ function latestCompleteSleep() {
 function updateSummary() {
   const latest = latestValues();
   $("weightNow").textContent = latest.weight ?? "—";
-  $("walkNow").textContent = latest.walkKm ?? "—";
-  const distance = Number(latest.walkKm || 0);
+  const activityDistance = day.activities.reduce((sum, activity) => sum + Number(activity.distanceKm || 0), 0);
+  $("walkNow").textContent = activityDistance ? Math.round(activityDistance * 100) / 100 : latest.walkKm ?? "—";
+  const distance = activityDistance || Number(latest.walkKm || 0);
   $("fiveKbar").style.width = `${Math.min(100, (distance / 5) * 100)}%`;
   const latestSleep = latestCompleteSleep();
   const duration = latestSleep ? sleepDuration(latestSleep.cpapStart, latestSleep.wakeTime) : null;
@@ -140,9 +142,61 @@ $("healthForm").addEventListener("submit", (event) => {
   event.preventDefault(); captureFields(["weight", "waist"]); drawWeightChart(); toast("บันทึกน้ำหนักและรอบเอวแล้ว");
 });
 
+let editingActivityId = null;
+
+function activityFromForm() {
+  const original = day.activities.find((item) => item.id === editingActivityId) || {};
+  return {
+    ...original,
+    id: editingActivityId || `manual-${Date.now()}`,
+    type: $("activityType").value,
+    title: $("activityType").value,
+    distanceKm: Number($("walkKm").value || 0),
+    minutes: Number($("walkMinutes").value || 0),
+    activeCalories: Number($("activeCalories").value || 0),
+    totalCalories: Number($("totalActivityCalories").value || 0),
+    avgBpm: Number($("avgBpm").value || 0),
+    steps: Number($("steps").value || 0),
+    pace: $("activityPace").value.trim(),
+    source: original.source || (pendingHealthActivity ? "Mi Fitness · Health Connect" : "บันทึกเอง"),
+  };
+}
+
+function fillActivityForm(activity) {
+  editingActivityId = activity.id;
+  $("activityType").value = [...$("activityType").options].some((option) => option.value === activity.type) ? activity.type : "อื่น ๆ";
+  $("walkKm").value = activity.distanceKm || "";
+  $("walkMinutes").value = activity.minutes || "";
+  $("activeCalories").value = activity.activeCalories || "";
+  $("totalActivityCalories").value = activity.totalCalories || "";
+  $("avgBpm").value = activity.avgBpm || "";
+  $("steps").value = activity.steps || "";
+  $("activityPace").value = activity.pace || "";
+  pendingHealthActivity = activity.source?.includes("Health Connect");
+}
+
+function renderSyncedActivities() {
+  const list = $("healthConnectActivityList");
+  list.replaceChildren();
+  day.activities.filter((activity) => activity.source?.includes("Health Connect")).forEach((activity) => {
+    const row = document.createElement("div"); row.className = "synced-activity";
+    const copy = document.createElement("div");
+    const title = document.createElement("strong"); title.textContent = activity.type || activity.title || "กิจกรรม";
+    const detail = document.createElement("small");
+    const facts = [activity.start, activity.minutes ? `${Math.round(activity.minutes)} นาที` : "", activity.activeCalories ? `${Math.round(activity.activeCalories)} kcal` : ""].filter(Boolean);
+    detail.textContent = facts.join(" · "); copy.append(title, detail);
+    const button = document.createElement("button"); button.type = "button"; button.textContent = "ดู/แก้ไข";
+    button.addEventListener("click", () => { fillActivityForm(activity); $("walkForm").scrollIntoView({ behavior: "smooth", block: "start" }); });
+    row.append(copy, button); list.append(row);
+  });
+}
+
 $("walkForm").addEventListener("submit", (event) => {
   event.preventDefault(); captureFields(["activityType", "walkKm", "walkMinutes", "activeCalories", "totalActivityCalories", "avgBpm", "steps", "activityPace"]);
-  if (pendingHealthActivity) { day.activitySource = "Mi Fitness · Health Connect"; pendingHealthActivity = false; saveState(); }
+  const activity = activityFromForm();
+  const existing = day.activities.findIndex((item) => item.id === activity.id);
+  if (existing >= 0) day.activities[existing] = activity; else day.activities.push(activity);
+  day.activitySource = activity.source; pendingHealthActivity = false; editingActivityId = null; saveState(); renderSyncedActivities(); updateDailyProgress(); updateSummary();
   toast("บันทึกกิจกรรมแล้ว");
 });
 
@@ -173,7 +227,7 @@ $("activityPhoto").addEventListener("change", async (event) => {
     if (values.bpm) $("avgBpm").value = values.bpm;
     if (values.steps) $("steps").value = values.steps;
     if (values.pace) $("activityPace").value = values.pace;
-    if (/running|run/i.test(result.data.text)) $("activityType").value = "วิ่ง"; else if (/walking|walk/i.test(result.data.text)) $("activityType").value = "เดิน";
+    if (/running|run/i.test(result.data.text)) $("activityType").value = "วิ่งกลางแจ้ง"; else if (/walking|walk/i.test(result.data.text)) $("activityType").value = "เดิน";
     const found = Object.values(values).filter(Boolean).length;
     $("ocrStatus").textContent = found ? `อ่านได้ ${found} ค่า — กรุณาตรวจความถูกต้องก่อนบันทึก` : "อ่านตัวเลขไม่สำเร็จ กรุณากรอกเอง";
   } catch (error) { console.error(error); $("ocrStatus").textContent = "อ่านรูปไม่สำเร็จ กรุณากรอกเอง"; }
@@ -231,19 +285,18 @@ window.PopHealthNative = {
         renderWatchSleep(); saveState();
       } else $("healthConnectSleepStatus").textContent = "ยังไม่พบข้อมูลการนอนในช่วง 48 ชั่วโมงล่าสุด";
     }
-    if (data.mode === "activity" && data.activity) {
-      const activity = data.activity;
-      if (activity.type) $("activityType").value = activity.type;
-      if (activity.distanceKm > 0) $("walkKm").value = activity.distanceKm;
-      if (activity.minutes > 0) $("walkMinutes").value = activity.minutes;
-      if (activity.activeCalories > 0) $("activeCalories").value = Math.round(activity.activeCalories);
-      if (activity.avgBpm > 0) $("avgBpm").value = Math.round(activity.avgBpm);
-      if (activity.steps > 0) $("steps").value = Math.round(activity.steps);
-      if (activity.pace) $("activityPace").value = activity.pace;
-      pendingHealthActivity = true;
-      $("healthConnectActivityStatus").textContent = "เติมค่าจาก Mi Fitness แล้ว · กรุณาตรวจข้อมูลก่อนกดบันทึกกิจกรรม";
+    const receivedActivities = data.activities || (data.activity ? [data.activity] : []);
+    if (data.mode === "activity" && receivedActivities.length) {
+      receivedActivities.forEach((activity) => {
+        activity.source = "Mi Fitness · Health Connect";
+        const existing = day.activities.findIndex((item) => item.id === activity.id);
+        if (existing >= 0) day.activities[existing] = activity; else day.activities.push(activity);
+      });
+      fillActivityForm(receivedActivities[receivedActivities.length - 1]);
+      saveState(); renderSyncedActivities(); updateDailyProgress(); updateSummary();
+      $("healthConnectActivityStatus").textContent = `นำเข้าแล้ว ${receivedActivities.length} กิจกรรม · แตะดู/แก้ไขได้`;
       $("healthConnectActivityCard").classList.add("is-synced");
-    } else if (data.mode === "activity") $("healthConnectActivityStatus").textContent = "ยังไม่พบการเดินหรือวิ่งในวันนี้";
+    } else if (data.mode === "activity") $("healthConnectActivityStatus").textContent = "ยังไม่พบกิจกรรมที่รองรับในวันนี้";
     toast("นำเข้าข้อมูลจาก Health Connect แล้ว");
   },
   healthConnectError(message, mode) {
@@ -264,6 +317,7 @@ if (window.PopHealthAndroid) {
   $("healthConnectActivityCard").classList.remove("hidden");
   $("healthConnectSleepCard").classList.remove("hidden");
 }
+renderSyncedActivities();
 $("syncHealthConnectActivity").addEventListener("click", () => requestHealthConnectSync("activity", "healthConnectActivityCard", "healthConnectActivityStatus"));
 $("syncHealthConnectSleep").addEventListener("click", () => requestHealthConnectSync("sleep", "healthConnectSleepCard", "healthConnectSleepStatus"));
 
