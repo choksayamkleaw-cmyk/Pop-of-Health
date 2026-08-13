@@ -1,4 +1,4 @@
-const CACHE_NAME = "pop-of-health-v16";
+const CACHE_NAME = "pop-of-health-v17";
 const APP_SHELL = ["./", "./index.html", "./style.css", "./app.js", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", (event) => {
