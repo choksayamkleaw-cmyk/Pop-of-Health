@@ -5,7 +5,7 @@ plugins {
 
 android {
     namespace = "com.popofhealth.app"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.popofhealth.app"
@@ -35,4 +35,3 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.health.connect:connect-client:1.1.0")
 }
-
